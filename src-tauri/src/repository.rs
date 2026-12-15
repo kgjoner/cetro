@@ -1,0 +1,196 @@
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::{AppError, Item, ItemInput, ItemStatus, ItemType};
+
+pub(crate) struct Repository {
+    connection: Connection,
+}
+
+impl Repository {
+    pub(crate) fn initialize(connection: Connection) -> Result<Self, AppError> {
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version < 1 {
+            connection.execute_batch(include_str!("../migrations/001_create_items.sql"))?;
+        }
+        Ok(Self { connection })
+    }
+
+    pub(crate) fn list_items(&self, item_type: ItemType) -> Result<Vec<Item>, AppError> {
+        let mut statement = self.connection.prepare(
+            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at
+             FROM items WHERE item_type = ?1 ORDER BY created_at ASC, id ASC",
+        )?;
+        let rows = statement.query_map([item_type.as_str()], row_to_item)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    }
+
+    pub(crate) fn create_item(
+        &self,
+        input: &ItemInput,
+        title: &str,
+        timestamp: &str,
+    ) -> Result<Item, AppError> {
+        self.connection.execute(
+            "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+            params![
+                input.item_type.as_str(), title, input.status.as_str(), input.description,
+                input.start_date, input.due_date, input.target_date, timestamp,
+            ],
+        )?;
+        self.get_item(self.connection.last_insert_rowid())?
+            .ok_or_else(|| {
+                AppError::Initialization("The created item could not be read back.".into())
+            })
+    }
+
+    pub(crate) fn update_item(
+        &self,
+        id: i64,
+        input: &ItemInput,
+        title: &str,
+        timestamp: &str,
+    ) -> Result<Item, AppError> {
+        let changed = self.connection.execute(
+            "UPDATE items SET item_type = ?1, title = ?2, status = ?3, description = ?4,
+                start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8 WHERE id = ?9",
+            params![
+                input.item_type.as_str(),
+                title,
+                input.status.as_str(),
+                input.description,
+                input.start_date,
+                input.due_date,
+                input.target_date,
+                timestamp,
+                id,
+            ],
+        )?;
+        if changed == 0 {
+            return Err(AppError::Invalid("This item no longer exists.".into()));
+        }
+        self.get_item(id)?.ok_or_else(|| {
+            AppError::Initialization("The updated item could not be read back.".into())
+        })
+    }
+
+    fn get_item(&self, id: i64) -> Result<Option<Item>, AppError> {
+        self.connection.query_row(
+            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at
+             FROM items WHERE id = ?1",
+            [id],
+            row_to_item,
+        ).optional().map_err(AppError::from)
+    }
+}
+
+fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
+    let item_type: String = row.get(1)?;
+    let status: String = row.get(3)?;
+    Ok(Item {
+        id: row.get(0)?,
+        item_type: item_type.parse::<ItemType>().map_err(to_sql_error)?,
+        title: row.get(2)?,
+        status: status.parse::<ItemStatus>().map_err(to_sql_error)?,
+        description: row.get(4)?,
+        start_date: row.get(5)?,
+        due_date: row.get(6)?,
+        target_date: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
+fn to_sql_error(error: AppError) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repository() -> Repository {
+        Repository::initialize(Connection::open_in_memory().unwrap()).unwrap()
+    }
+
+    fn input(item_type: ItemType, title: &str, status: ItemStatus) -> ItemInput {
+        ItemInput {
+            item_type,
+            title: title.into(),
+            status,
+            description: "A **Markdown** description".into(),
+            start_date: Some("2026-12-01".into()),
+            due_date: Some("2026-12-10".into()),
+            target_date: Some("2026-12-15".into()),
+        }
+    }
+
+    #[test]
+    fn creates_and_lists_items_by_level_in_creation_order() {
+        let repository = repository();
+        let task = input(ItemType::Task, "First task", ItemStatus::Backlog);
+        let created = repository
+            .create_item(&task, "First task", "2026-12-13T12:00:00Z")
+            .unwrap();
+        let later = input(ItemType::Task, "Second task", ItemStatus::Execution);
+        repository
+            .create_item(&later, "Second task", "2026-12-14T12:00:00Z")
+            .unwrap();
+        let goal = input(ItemType::Goal, "A goal", ItemStatus::Validation);
+        repository
+            .create_item(&goal, "A goal", "2026-12-14T12:00:00Z")
+            .unwrap();
+
+        let tasks = repository.list_items(ItemType::Task).unwrap();
+        assert_eq!(tasks.len(), 2);
+        assert_eq!(tasks[0].id, created.id);
+        assert_eq!(tasks[0].title, "First task");
+        assert_eq!(tasks[0].description, "A **Markdown** description");
+        assert_eq!(tasks[0].start_date.as_deref(), Some("2026-12-01"));
+        assert_eq!(tasks[0].due_date.as_deref(), Some("2026-12-10"));
+        assert_eq!(tasks[0].target_date.as_deref(), Some("2026-12-15"));
+        assert_eq!(tasks[0].created_at, "2026-12-13T12:00:00Z");
+        assert_eq!(tasks[0].updated_at, tasks[0].created_at);
+        assert_eq!(repository.list_items(ItemType::Goal).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn updates_fields_and_timestamp_without_changing_creation_time() {
+        let repository = repository();
+        let original = input(ItemType::Project, "Prototype", ItemStatus::Backlog);
+        let created = repository
+            .create_item(&original, "Prototype", "2026-12-13T12:00:00Z")
+            .unwrap();
+        let mut changed = input(
+            ItemType::Project,
+            "First release",
+            ItemStatus::WaitingValidation,
+        );
+        changed.description = "Ready to validate".into();
+        changed.due_date = None;
+
+        let updated = repository
+            .update_item(
+                created.id,
+                &changed,
+                "First release",
+                "2026-12-15T09:30:00Z",
+            )
+            .unwrap();
+        assert_eq!(updated.title, "First release");
+        assert_eq!(updated.status, ItemStatus::WaitingValidation);
+        assert_eq!(updated.description, "Ready to validate");
+        assert_eq!(updated.due_date, None);
+        assert_eq!(updated.created_at, "2026-12-13T12:00:00Z");
+        assert_eq!(updated.updated_at, "2026-12-15T09:30:00Z");
+    }
+
+    #[test]
+    fn update_of_missing_item_returns_a_recoverable_error() {
+        let repository = repository();
+        let missing = input(ItemType::Task, "Missing", ItemStatus::Backlog);
+        assert!(repository
+            .update_item(42, &missing, "Missing", "2026-12-15T09:30:00Z")
+            .is_err());
+    }
+}
