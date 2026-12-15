@@ -1,0 +1,107 @@
+.sidebar {
+  width: 238px;
+  min-width: 238px;
+  padding: 25px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  background: #f0eee8;
+  border-right: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.brand-mark {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  color: var(--action);
+}
+.brand-mark svg {
+  width: 26px;
+  height: 26px;
+}
+
+.workspace-label {
+  margin: 42px 8px 11px;
+  color: var(--text-muted);
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  font-weight: 700;
+}
+
+.primary-nav {
+  display: grid;
+  gap: 3px;
+}
+
+.nav-item {
+  height: 39px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.nav-item svg {
+  width: 18px;
+  height: 18px;
+}
+.nav-item-active {
+  background: var(--action-soft);
+  color: var(--action-hover);
+  font-weight: 600;
+}
+
+.sidebar-bottom {
+  margin-top: auto;
+}
+
+.local-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 8px 15px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid var(--border);
+  padding: 13px 7px 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.profile-row > svg {
+  width: 17px;
+  height: 17px;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+.avatar {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #d9e6dc;
+  color: var(--action-hover);
+  font-size: 12px;
+  font-weight: 700;
+}

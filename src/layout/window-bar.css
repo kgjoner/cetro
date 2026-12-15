@@ -1,0 +1,47 @@
+.window-bar {
+  height: 36px;
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: #e9e5e2;
+  border-bottom: 1px solid #d4d0cd;
+  user-select: none;
+}
+
+.window-title {
+  flex: 1;
+  padding-left: 12px;
+  color: #333a38;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.window-controls {
+  height: 100%;
+  display: flex;
+}
+
+.window-control {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #3c4441;
+  cursor: default;
+}
+.window-control svg {
+  width: 14px;
+  height: 14px;
+}
+.window-control:hover {
+  background: #d8d4d1;
+}
+.window-control-close:hover {
+  background: #c42b1c;
+  color: white;
+}
