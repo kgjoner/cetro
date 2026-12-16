@@ -13,7 +13,7 @@
 @theme {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
-  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-subtle: var(--surface-low);
   --color-action: var(--action);
   --color-border: var(--border);
   --color-font: var(--text);
@@ -27,18 +27,22 @@
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --canvas: #f7f5f0;
-  --surface: #fff;
-  --surface-subtle: #efeee8;
-  --text: #202927;
-  --text-muted: #626d68;
-  --border: #d9ddd6;
-  /* --action: #da783d; */
-  /* --action-hover: #10564D; */
+
+  --canvas: #F4EFE6;
+  --surface: #E4DAC8;
+  --surface-low: #EDE5D8;
+  --surface-sunken: #FAF7F2;
+
+  --text: #262320;
+  --text-muted: #6E685F;
+  --border: #D5C9B6;
+
   --action: #b45d28;
   --action-hover: #984918;
   --action-soft: #e9dbd3;
-  --focus: #176b60;
+  --focus: #3D5A58;
+  --focus-soft: #CEDEDD;
+
   --danger: #a13d3d;
   --success: #28704c;
   --warning: #865600;

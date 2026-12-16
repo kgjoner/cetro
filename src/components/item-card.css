@@ -8,7 +8,7 @@
   cursor: grab;
 }
 .item-card:hover {
-  border-color: #aab8af;
+  border-color: var(--focus);
 }
 .item-card:active {
   cursor: grabbing;

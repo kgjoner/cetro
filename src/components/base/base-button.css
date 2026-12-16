@@ -31,7 +31,7 @@
   cursor: pointer;
 }
 .icon-button:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-low);
   color: var(--text);
 }
 .icon-button svg {
@@ -57,5 +57,5 @@
   color: var(--text);
 }
 .button-secondary:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-low);
 }

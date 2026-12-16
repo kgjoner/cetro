@@ -4,7 +4,7 @@
   padding: 25px 16px 14px;
   display: flex;
   flex-direction: column;
-  background: #f0eee8;
+  background: var(--surface-low);
   border-right: 1px solid var(--border);
 }
 
@@ -53,8 +53,8 @@
   height: 18px;
 }
 .nav-item-active {
-  background: var(--action-soft);
-  color: var(--action-hover);
+  background: var(--surface);
+  color: var(--focus);
   font-weight: 600;
 }
 
@@ -93,7 +93,7 @@
   display: grid;
   place-items: center;
   background: #d9e6dc;
-  color: var(--action-hover);
+  color: var(--focus);
   font-size: 12px;
   font-weight: 700;
 }

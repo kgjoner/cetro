@@ -28,7 +28,7 @@
   justify-content: space-between;
   padding: 0 25px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-low);
 }
 
 .panel-context {
@@ -82,9 +82,7 @@
 
 .dates-section {
   padding: 13px 13px 15px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.65);
+  border-left: 1px solid var(--border);
 }
 .panel-select-wrap {
   width: 100%;

@@ -51,7 +51,7 @@
   padding: 0 31px 0 11px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--surface);
+  background: var(--surface-sunken);
   color: var(--text);
   font-weight: 600;
   cursor: pointer;
@@ -90,14 +90,15 @@
   min-height: 410px;
   padding: 0 9px 10px;
   border-radius: 9px;
-  background: rgba(239, 238, 232, 0.72);
+  background: var(--surface-low);
   border: 1px solid transparent;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
 .status-column.is-drop-ready {
-  background: rgba(221, 237, 231, 0.66);
+  /* background: rgb(from var(--focus-soft) r g b / 50%); */
+  background: var(--focus-soft);
 }
 .status-column:has(.item-card:hover) {
   border-color: var(--border);
