@@ -114,6 +114,7 @@ struct Item {
     target_date: Option<String>,
     created_at: String,
     updated_at: String,
+    completed_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -214,6 +215,22 @@ fn update_item(id: i64, input: ItemInput, state: State<'_, AppState>) -> Result<
 }
 
 #[cfg(feature = "desktop")]
+#[tauri::command]
+fn get_retention_period(state: State<'_, AppState>) -> Result<String, String> {
+    lock_repository(&state)
+        .and_then(|repository| repository.retention_period())
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn set_retention_period(period: String, state: State<'_, AppState>) -> Result<(), String> {
+    lock_repository(&state)
+        .and_then(|repository| repository.set_retention_period(&period))
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
 fn open_database(app_data_dir: PathBuf) -> Result<Repository, AppError> {
     fs::create_dir_all(&app_data_dir)
         .map_err(|error| AppError::Initialization(error.to_string()))?;
@@ -239,7 +256,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_items,
             create_item,
-            update_item
+            update_item,
+            get_retention_period,
+            set_retention_period
         ])
         .run(tauri::generate_context!())
         .expect("error while running Cetro");

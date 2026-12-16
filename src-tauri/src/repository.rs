@@ -12,12 +12,15 @@ impl Repository {
         if version < 1 {
             connection.execute_batch(include_str!("../migrations/001_create_items.sql"))?;
         }
+        if version < 2 {
+            connection.execute_batch(include_str!("../migrations/002_completed_items_and_preferences.sql"))?;
+        }
         Ok(Self { connection })
     }
 
     pub(crate) fn list_items(&self, item_type: ItemType) -> Result<Vec<Item>, AppError> {
         let mut statement = self.connection.prepare(
-            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at
+            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at
              FROM items WHERE item_type = ?1 ORDER BY created_at ASC, id ASC",
         )?;
         let rows = statement.query_map([item_type.as_str()], row_to_item)?;
@@ -31,8 +34,8 @@ impl Repository {
         timestamp: &str,
     ) -> Result<Item, AppError> {
         self.connection.execute(
-            "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+            "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, CASE WHEN ?3 IN ('Done', 'Canceled') THEN ?8 ELSE NULL END)",
             params![
                 input.item_type.as_str(), title, input.status.as_str(), input.description,
                 input.start_date, input.due_date, input.target_date, timestamp,
@@ -53,7 +56,9 @@ impl Repository {
     ) -> Result<Item, AppError> {
         let changed = self.connection.execute(
             "UPDATE items SET item_type = ?1, title = ?2, status = ?3, description = ?4,
-                start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8 WHERE id = ?9",
+                start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8,
+                completed_at = CASE WHEN ?3 IN ('Done', 'Canceled') THEN
+                    CASE WHEN status = ?3 THEN completed_at ELSE ?8 END ELSE NULL END WHERE id = ?9",
             params![
                 input.item_type.as_str(),
                 title,
@@ -76,11 +81,31 @@ impl Repository {
 
     fn get_item(&self, id: i64) -> Result<Option<Item>, AppError> {
         self.connection.query_row(
-            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at
+            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at
              FROM items WHERE id = ?1",
             [id],
             row_to_item,
         ).optional().map_err(AppError::from)
+    }
+
+    pub(crate) fn retention_period(&self) -> Result<String, AppError> {
+        self.connection.query_row(
+            "SELECT value FROM preferences WHERE key = 'done_retention_period'",
+            [],
+            |row| row.get(0),
+        ).map_err(AppError::from)
+    }
+
+    pub(crate) fn set_retention_period(&self, period: &str) -> Result<(), AppError> {
+        if !["day", "week", "twoWeeks", "month", "quarter"].contains(&period) {
+            return Err(AppError::Invalid("Unknown done retention period.".into()));
+        }
+        self.connection.execute(
+            "INSERT INTO preferences (key, value) VALUES ('done_retention_period', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [period],
+        )?;
+        Ok(())
     }
 }
 
@@ -98,6 +123,7 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         target_date: row.get(7)?,
         created_at: row.get(8)?,
         updated_at: row.get(9)?,
+        completed_at: row.get(10)?,
     })
 }
 
