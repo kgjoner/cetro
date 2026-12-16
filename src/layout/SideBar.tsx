@@ -6,9 +6,12 @@ export default function Sidebar() {
     <aside className="sidebar" aria-label="Main navigation">
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
-          <BrandIcon />
+          <BrandIcon className="h-10 w-10" />
         </span>
-        <span>Emperor</span>
+        <div>
+          <div className="font-cetro text-2xl/[100%] first-letter:text-[1.1em] tracking-tight ">CETRO</div>
+          <div className="text-xs text-muted">Rule your life</div>
+        </div>
       </div>
       <div className="workspace-label">PERSONAL WORKSPACE</div>
       <nav className="primary-nav">

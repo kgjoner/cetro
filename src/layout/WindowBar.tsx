@@ -71,7 +71,7 @@ export default function WindowBar() {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <span className="window-title">Emperor — Work board</span>
+      <span className="window-title">Cetro — Work board</span>
 
       <div className="window-controls">
         <button

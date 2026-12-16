@@ -217,7 +217,7 @@ fn update_item(id: i64, input: ItemInput, state: State<'_, AppState>) -> Result<
 fn open_database(app_data_dir: PathBuf) -> Result<Repository, AppError> {
     fs::create_dir_all(&app_data_dir)
         .map_err(|error| AppError::Initialization(error.to_string()))?;
-    let connection = Connection::open(app_data_dir.join("emperor.sqlite3"))?;
+    let connection = Connection::open(app_data_dir.join("cetro.sqlite3"))?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     Repository::initialize(connection)
 }
@@ -242,7 +242,7 @@ pub fn run() {
             update_item
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Emperor");
+        .expect("error while running Cetro");
 }
 
 #[cfg(test)]
