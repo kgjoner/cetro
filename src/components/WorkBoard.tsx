@@ -1,4 +1,4 @@
-import { STATUSES, type Item, type ItemStatus } from '../models/item';
+import { BOARD_STATUSES, type Item, type ItemStatus } from '../models/item';
 import { BoardIcon, CloseIcon, MoreIcon, PlusIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
 import { useEffect } from 'react';
@@ -9,19 +9,27 @@ import WorkBoardToolBar from './WorkBoardToolBar';
 import BaseButton from './base/BaseButton';
 import './work-board.css';
 
-const statusClass: Record<ItemStatus, string> = {
+const statusClass: Record<(typeof BOARD_STATUSES)[number], string> = {
   Backlog: 'status-backlog',
   'Waiting execution': 'status-waiting-execution',
   Execution: 'status-execution',
   'Waiting validation': 'status-waiting-validation',
   Validation: 'status-validation',
   Done: 'status-done',
-  Canceled: 'status-canceled',
 };
+
+function subtractMonths(date: Date, count: number) {
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - count);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, lastDay));
+}
 
 export default function WorkBoard() {
   const activeType = useItemStore((state) => state.activeType);
   const items = useItemStore((state) => state.items);
+  const retentionPeriod = useItemStore((state) => state.retentionPeriod);
   const itemsType = useItemStore((state) => state.itemsType);
   const loading = useItemStore((state) => state.loading);
   const loadError = useItemStore((state) => state.loadError);
@@ -38,11 +46,21 @@ export default function WorkBoard() {
   }, [activeType, loadItems]);
 
   const visibleItems = itemsType === activeType ? items : [];
+  const doneCutoffDate = new Date();
+  if (retentionPeriod === 'day') doneCutoffDate.setDate(doneCutoffDate.getDate() - 1);
+  else if (retentionPeriod === 'twoWeeks') doneCutoffDate.setDate(doneCutoffDate.getDate() - 14);
+  else if (retentionPeriod === 'month') subtractMonths(doneCutoffDate, 1);
+  else if (retentionPeriod === 'quarter') subtractMonths(doneCutoffDate, 3);
+  else doneCutoffDate.setDate(doneCutoffDate.getDate() - 7);
+  const doneCutoff = doneCutoffDate.getTime();
+  const boardItems = visibleItems.filter((item) => item.status !== 'Canceled' && (
+    item.status !== 'Done' || (item.completedAt !== null && Date.parse(item.completedAt) >= doneCutoff)
+  ));
 
   const itemsByStatus = Object.fromEntries(
-    STATUSES.map((status) => [
+    BOARD_STATUSES.map((status) => [
       status,
-      visibleItems.filter((item) => item.status === status),
+      boardItems.filter((item) => item.status === status),
     ]),
   ) as Record<ItemStatus, Item[]>;
 
@@ -50,7 +68,7 @@ export default function WorkBoard() {
     <div className="board-page">
       <WorkBoardHeader />
 
-      <WorkBoardToolBar itemsCount={visibleItems.length} />
+      <WorkBoardToolBar itemsCount={boardItems.length} />
 
       {loadError && (
         <div className="inline-error" role="alert">
@@ -70,7 +88,7 @@ export default function WorkBoard() {
       )}
 
       <section className="board" aria-label={`${activeType} status board`}>
-        {STATUSES.map((status, index) => (
+        {BOARD_STATUSES.map((status, index) => (
           <section
             key={status}
             className={`status-column ${draggedId !== null ? 'is-drop-ready' : ''}`}
@@ -126,7 +144,7 @@ export default function WorkBoard() {
           </section>
         ))}
 
-        {!loading && visibleItems.length === 0 && !loadError && (
+        {!loading && boardItems.length === 0 && !loadError && (
           <div className="board-empty">
             <span className="empty-mark">
               <BoardIcon />

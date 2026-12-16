@@ -52,6 +52,7 @@
   width: 18px;
   height: 18px;
 }
+.nav-item > span:first-child:not(:last-child) { width: 18px; text-align: center; font-size: 16px; }
 .nav-item-active {
   background: var(--surface);
   color: var(--focus);

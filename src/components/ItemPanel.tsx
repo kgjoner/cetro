@@ -2,13 +2,14 @@ import { useEffect, useRef } from 'react';
 import { STATUSES, type ItemInput, type ItemStatus } from '../models/item';
 import { isDirty } from '../utils/item';
 import { formatTimestamp } from '../utils/formatters';
-import { ChevronDownIcon, ChevronIcon, CloseIcon } from '../assets/Icons';
+import { ChevronIcon, CloseIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
 
 import BaseButton from './base/BaseButton';
 import DateField from './base/DateField';
 import TitleInput from './base/TitleInput';
 import MarkdownInput from './base/MarkdownInput';
+import SelectField from './base/SelectField';
 import './item-panel.css';
 
 export default function ItemPanel() {
@@ -86,20 +87,16 @@ export default function ItemPanel() {
               <label className="field-label" htmlFor="item-status">
                 Status
               </label>
-              <div className="select-wrap panel-select-wrap">
-                <select
-                  id="item-status"
-                  value={input.status}
-                  onChange={(event) =>
-                    update({ status: event.target.value as ItemStatus })
-                  }
-                >
+              <SelectField
+                id="item-status"
+                wrapperClassName="panel-select-wrap"
+                value={input.status}
+                onChange={(event) => update({ status: event.target.value as ItemStatus })}
+              >
                   {STATUSES.map((status) => (
                     <option key={status}>{status}</option>
                   ))}
-                </select>
-                <ChevronDownIcon />
-              </div>
+              </SelectField>
               <DateField
                 id="start-date"
                 label="Start date"

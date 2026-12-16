@@ -1,4 +1,5 @@
 import { BrandIcon, BoardIcon, MoreIcon } from '../assets/Icons';
+import { NavLink } from 'react-router-dom';
 import './side-bar.css';
 
 export default function Sidebar() {
@@ -15,13 +16,15 @@ export default function Sidebar() {
       </div>
       <div className="workspace-label">PERSONAL WORKSPACE</div>
       <nav className="primary-nav">
-        <button
-          className="nav-item nav-item-active"
-          type="button"
-          aria-current="page"
-        >
+        <NavLink to="/board" end className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
           <BoardIcon /> <span>Work board</span>
-        </button>
+        </NavLink>
+        <NavLink to="/completed" className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
+          <span aria-hidden="true">✓</span> <span>Completed items</span>
+        </NavLink>
+        <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}>
+          <span aria-hidden="true">⚙</span> <span>Settings</span>
+        </NavLink>
       </nav>
       <div className="sidebar-bottom">
         <div className="local-status">

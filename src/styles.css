@@ -311,19 +311,6 @@
   .board-page {
     padding: 25px 14px 25px;
   }
-  .page-heading {
-    margin-bottom: 22px;
-  }
-  .page-heading h1 {
-    font-size: 23px;
-  }
-  .page-heading p {
-    max-width: 210px;
-    line-height: 1.4;
-  }
-  .page-heading .button {
-    padding-inline: 10px;
-  }
   .board {
     grid-auto-columns: minmax(250px, 82vw);
   }

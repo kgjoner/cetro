@@ -10,6 +10,7 @@ export const STATUSES = [
   "Done",
   "Canceled",
 ] as const;
+export const BOARD_STATUSES = STATUSES.filter((status) => status !== "Canceled");
 export type ItemStatus = (typeof STATUSES)[number];
 
 export type Item = {
@@ -23,9 +24,10 @@ export type Item = {
   targetDate: string | null;
   createdAt: string;
   updatedAt: string;
+  completedAt: string | null;
 };
 
-export type ItemInput = Omit<Item, "id" | "createdAt" | "updatedAt">;
+export type ItemInput = Omit<Item, "id" | "createdAt" | "updatedAt" | "completedAt">;
 
 export const EMPTY_ITEM = (type: ItemType): ItemInput => ({
   type,

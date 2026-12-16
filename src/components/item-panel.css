@@ -88,7 +88,7 @@
   width: 100%;
   margin-bottom: 19px;
 }
-.panel-select-wrap select {
+.panel-select-wrap .select-field {
   width: 100%;
 }
 

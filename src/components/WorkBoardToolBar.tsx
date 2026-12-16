@@ -1,6 +1,6 @@
 import { ITEM_TYPES, type ItemType } from '../models/item';
-import { ChevronDownIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
+import SelectField from './base/SelectField';
 
 export default function WorkBoardToolBar({ itemsCount }: { itemsCount: number }) {
   const activeType = useItemStore((state) => state.activeType);
@@ -8,23 +8,15 @@ export default function WorkBoardToolBar({ itemsCount }: { itemsCount: number })
 
   return (
     <div className="board-toolbar">
-      <label className="level-picker">
-        <span>Level</span>
-        <span className="select-wrap">
-          <select
-            value={activeType}
-            onChange={(event) => setActiveType(event.target.value as ItemType)}
-            aria-label="Choose item level"
-          >
-            {ITEM_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-          <ChevronDownIcon />
-        </span>
-      </label>
+      <SelectField
+        label="Level"
+        labelClassName="level-picker"
+        value={activeType}
+        onChange={(event) => setActiveType(event.target.value as ItemType)}
+        aria-label="Choose item level"
+      >
+        {ITEM_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+      </SelectField>
 
       <span className="item-count">
         {itemsCount} {itemsCount === 1 ? 'item' : 'items'}

@@ -7,11 +7,14 @@ import {
   type ItemStatus,
   type ItemType,
 } from '../models/item';
+import { ITEM_TYPES } from '../models/item';
 import { byCreation, itemToInput } from '../utils/item';
 import type { PanelState } from '../models/ui-types';
 import { errorText } from '../utils/formatters';
 
 type ItemState = {
+  completedItems: Item[];
+  retentionPeriod: string;
   activeType: ItemType;
   items: Item[];
   itemsType: ItemType | null;
@@ -22,6 +25,9 @@ type ItemState = {
   saving: boolean;
   setActiveType: (type: ItemType) => void;
   loadItems: (type: ItemType) => Promise<void>;
+  loadCompletedItems: () => Promise<void>;
+  loadRetentionPeriod: () => Promise<void>;
+  setRetentionPeriod: (period: string) => Promise<void>;
   openCreate: () => void;
   openItem: (id: number) => void;
   updatePanel: (patch: Partial<ItemInput>) => void;
@@ -36,6 +42,8 @@ let loadRequest = 0;
 let panelSession = 0;
 
 export const useItemStore = create<ItemState>((set, get) => ({
+  completedItems: [],
+  retentionPeriod: 'week',
   activeType: 'Task',
   items: [],
   itemsType: null,
@@ -47,6 +55,37 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
   setActiveType: (type) =>
     set({ activeType: type, loading: true, loadError: null }),
+
+
+  loadCompletedItems: async () => {
+    try {
+      const results = await Promise.all(ITEM_TYPES.map((itemType) =>
+        invoke<Item[]>('list_items', { itemType }),
+      ));
+      set({ completedItems: results.flat().filter((item) => item.status === 'Done' || item.status === 'Canceled') });
+    } catch (error) {
+      set({ loadError: errorText(error) });
+    }
+  },
+
+  loadRetentionPeriod: async () => {
+    try {
+      const retentionPeriod = await invoke<string>('get_retention_period');
+      set({ retentionPeriod });
+    } catch (error) {
+      set({ loadError: errorText(error) });
+    }
+  },
+
+  setRetentionPeriod: async (period) => {
+    const previous = get().retentionPeriod;
+    set({ retentionPeriod: period });
+    try {
+      await invoke('set_retention_period', { period });
+    } catch (error) {
+      set({ retentionPeriod: previous, loadError: `Could not save setting: ${errorText(error)}` });
+    }
+  },
 
   loadItems: async (type) => {
     const request = ++loadRequest;
@@ -70,7 +109,8 @@ export const useItemStore = create<ItemState>((set, get) => ({
   },
 
   openItem: (id) => {
-    const item = get().items.find((candidate) => candidate.id === id);
+    const item = get().items.find((candidate) => candidate.id === id)
+      ?? get().completedItems.find((candidate) => candidate.id === id);
     if (!item) return;
     panelSession += 1;
     set({ panel: { kind: 'edit', item, input: itemToInput(item) } });
@@ -118,6 +158,11 @@ export const useItemStore = create<ItemState>((set, get) => ({
           ).sort(byCreation),
         }));
       }
+      set((state) => ({
+        completedItems: snapshot.kind === 'edit' && (saved.status === 'Done' || saved.status === 'Canceled')
+          ? [...state.completedItems.filter((item) => item.id !== saved.id), saved]
+          : state.completedItems.filter((item) => item.id !== saved.id),
+      }));
 
       if (session === panelSession) {
         set((state) => {
@@ -180,6 +225,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
                     : state.panel.input,
               }
             : state.panel,
+        completedItems: state.completedItems.filter((item) => item.id !== id),
       }));
     } catch (error) {
       set((state) => ({
@@ -198,6 +244,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
               }
             : state.panel,
         loadError: `Could not change status: ${errorText(error)}`,
+        completedItems: state.completedItems,
       }));
     }
   },
