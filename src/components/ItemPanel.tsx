@@ -18,6 +18,7 @@ import MarkdownInput from './base/MarkdownInput';
 import SelectField from './base/SelectField';
 import { useI18n, translate } from '../i18n';
 import PriorityMark from './PriorityMark';
+import ItemTypeIcon from './ItemTypeIcon';
 
 export default function ItemPanel() {
   const { t, language } = useI18n();
@@ -80,9 +81,14 @@ export default function ItemPanel() {
 
         <div className="min-h-0 flex-1 overflow-auto px-8 py-7 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
           <div className="mb-4">
-            <span className="mb-4 inline-block text-caption text-muted">
+            <div className="mb-4 flex items-center gap-1 text-caption text-muted">
+              <ItemTypeIcon
+                type={input.type}
+                className="size-4"
+                style={{ color: input.color ?? undefined }}
+              />
               {t(input.type)}
-            </span>
+            </div>
             <TitleInput
               id={titleId}
               value={input.title}
@@ -150,6 +156,30 @@ export default function ItemPanel() {
                 value={input.targetDate}
                 onChange={(value) => update({ targetDate: value })}
               />
+              <label
+                htmlFor="item-color"
+                className="my-5 flex items-center justify-between gap-3 text-label text-muted"
+              >
+                {t('Color')}
+                <span className="flex items-center gap-2">
+                  <input
+                    id="item-color"
+                    type="color"
+                    value={input.color ?? '#777777'}
+                    onChange={(event) => update({ color: event.target.value })}
+                    className="size-8 cursor-pointer rounded border border-border bg-transparent p-0.5"
+                  />
+                  {input.color && (
+                    <button
+                      type="button"
+                      className="text-caption text-action hover:underline"
+                      onClick={() => update({ color: null })}
+                    >
+                      {t('Clear')}
+                    </button>
+                  )}
+                </span>
+              </label>
               <div className="mt-6 grid gap-3 border-t border-border pt-4 max-[40.625rem]:grid-cols-2">
                 <div className="grid gap-1">
                   <span className="text-caption text-muted">

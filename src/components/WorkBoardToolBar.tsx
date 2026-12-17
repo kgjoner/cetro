@@ -1,7 +1,8 @@
 import { ITEM_TYPES, type ItemType } from '../models/item';
 import { useItemStore } from '../stores/item';
-import SelectField from './base/SelectField';
+import SelectField, { SelectOption } from './base/SelectField';
 import { useI18n } from '../i18n';
+import ItemTypeIcon from './ItemTypeIcon';
 
 export default function WorkBoardToolBar({ itemsCount }: { itemsCount: number }) {
   const activeType = useItemStore((state) => state.activeType);
@@ -17,7 +18,7 @@ export default function WorkBoardToolBar({ itemsCount }: { itemsCount: number })
         onChange={(event) => setActiveType(event.target.value as ItemType)}
         aria-label={t('Choose item level')}
       >
-        {ITEM_TYPES.map((type) => <option key={type} value={type}>{t(type)}</option>)}
+        {ITEM_TYPES.map((type) => <SelectOption key={type} value={type}><ItemTypeIcon type={type} className="size-4" />{t(type)}</SelectOption>)}
       </SelectField>
 
       <span className="text-label tabular-nums text-muted">
