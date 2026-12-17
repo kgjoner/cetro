@@ -1,5 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { PRIORITIES, STATUSES, type ItemInput, type ItemPriority, type ItemStatus } from '../models/item';
+import {
+  PRIORITIES,
+  STATUSES,
+  type ItemInput,
+  type ItemPriority,
+  type ItemStatus,
+} from '../models/item';
 import { isDirty } from '../utils/item';
 import { formatTimestamp } from '../utils/formatters';
 import { ChevronIcon, CloseIcon } from '../assets/Icons';
@@ -11,6 +17,7 @@ import TitleInput from './base/TitleInput';
 import MarkdownInput from './base/MarkdownInput';
 import SelectField from './base/SelectField';
 import { useI18n, translate } from '../i18n';
+import PriorityMark from './PriorityMark';
 
 export default function ItemPanel() {
   const { t, language } = useI18n();
@@ -110,10 +117,20 @@ export default function ItemPanel() {
                 label={t('Priority')}
                 wrapperClassName="mb-5 w-full"
                 value={input.priority ?? ''}
-                onChange={(event) => update({ priority: (event.target.value || null) as ItemPriority | null })}
+                onChange={(event) =>
+                  update({
+                    priority: (event.target.value ||
+                      null) as ItemPriority | null,
+                  })
+                }
               >
                 <option value="">{t('No priority')}</option>
-                {PRIORITIES.map((priority) => <option key={priority} value={priority}>{t(priority)}</option>)}
+                {PRIORITIES.map((priority) => (
+                  <option key={priority} value={priority}>
+                    <PriorityMark priority={priority} />
+                    {t(priority)}
+                  </option>
+                ))}
               </SelectField>
               <DateField
                 id="start-date"
