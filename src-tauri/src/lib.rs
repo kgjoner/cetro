@@ -69,6 +69,39 @@ enum ItemStatus {
     Canceled,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum ItemPriority {
+    Highest,
+    High,
+    Medium,
+    Low,
+    Lowest,
+}
+
+impl ItemPriority {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Highest => "highest",
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::Lowest => "lowest",
+        }
+    }
+}
+
+impl FromStr for ItemPriority {
+    type Err = AppError;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "highest" => Ok(Self::Highest), "high" => Ok(Self::High), "medium" => Ok(Self::Medium),
+            "low" => Ok(Self::Low), "lowest" => Ok(Self::Lowest),
+            _ => Err(AppError::Invalid("Unknown item priority.".into())),
+        }
+    }
+}
+
 impl ItemStatus {
     fn as_str(self) -> &'static str {
         match self {
@@ -108,6 +141,7 @@ struct Item {
     item_type: ItemType,
     title: String,
     status: ItemStatus,
+    priority: Option<ItemPriority>,
     description: String,
     start_date: Option<String>,
     due_date: Option<String>,
@@ -124,6 +158,8 @@ struct ItemInput {
     item_type: ItemType,
     title: String,
     status: ItemStatus,
+    #[serde(default)]
+    priority: Option<ItemPriority>,
     description: String,
     start_date: Option<String>,
     due_date: Option<String>,
@@ -273,6 +309,7 @@ mod tests {
             item_type: ItemType::Task,
             title: "  Plan the first release  ".into(),
             status: ItemStatus::Backlog,
+            priority: None,
             description: "Details".into(),
             start_date: None,
             due_date: None,
@@ -330,6 +367,7 @@ mod tests {
             "type": "Task",
             "title": "Plan the release",
             "status": "Backlog",
+            "priority": "high",
             "description": "Notes",
             "startDate": null,
             "dueDate": "2026-12-10",
@@ -339,5 +377,6 @@ mod tests {
 
         assert_eq!(parsed.item_type, ItemType::Task);
         assert_eq!(parsed.due_date.as_deref(), Some("2026-12-10"));
+        assert_eq!(parsed.priority, Some(ItemPriority::High));
     }
 }
