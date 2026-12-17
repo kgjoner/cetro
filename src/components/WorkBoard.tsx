@@ -8,6 +8,7 @@ import WorkBoardHeader from './WorkBoardHeader';
 import WorkBoardToolBar from './WorkBoardToolBar';
 import BaseButton from './base/BaseButton';
 import { useI18n, translateError } from '../i18n';
+import { byPriority } from '../utils/item';
 
 const statusClass: Record<(typeof BOARD_STATUSES)[number], string> = {
   Backlog: 'text-[var(--status-backlog)]',
@@ -71,7 +72,7 @@ export default function WorkBoard() {
   const itemsByStatus = Object.fromEntries(
     BOARD_STATUSES.map((status) => [
       status,
-      boardItems.filter((item) => item.status === status),
+      boardItems.filter((item) => item.status === status).sort(byPriority),
     ]),
   ) as Record<ItemStatus, Item[]>;
 

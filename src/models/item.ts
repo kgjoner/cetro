@@ -13,11 +13,15 @@ export const STATUSES = [
 export const BOARD_STATUSES = STATUSES.filter((status) => status !== "Canceled");
 export type ItemStatus = (typeof STATUSES)[number];
 
+export const PRIORITIES = ["highest", "high", "medium", "low", "lowest"] as const;
+export type ItemPriority = (typeof PRIORITIES)[number];
+
 export type Item = {
   id: number;
   type: ItemType;
   title: string;
   status: ItemStatus;
+  priority: ItemPriority | null;
   description: string;
   startDate: string | null;
   dueDate: string | null;
@@ -33,6 +37,7 @@ export const EMPTY_ITEM = (type: ItemType): ItemInput => ({
   type,
   title: "",
   status: "Backlog",
+  priority: null,
   description: "",
   startDate: null,
   dueDate: null,

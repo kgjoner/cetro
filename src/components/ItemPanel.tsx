@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { STATUSES, type ItemInput, type ItemStatus } from '../models/item';
+import { PRIORITIES, STATUSES, type ItemInput, type ItemPriority, type ItemStatus } from '../models/item';
 import { isDirty } from '../utils/item';
 import { formatTimestamp } from '../utils/formatters';
 import { ChevronIcon, CloseIcon } from '../assets/Icons';
@@ -104,6 +104,16 @@ export default function ItemPanel() {
                     {t(status)}
                   </option>
                 ))}
+              </SelectField>
+              <SelectField
+                id="item-priority"
+                label={t('Priority')}
+                wrapperClassName="mb-5 w-full"
+                value={input.priority ?? ''}
+                onChange={(event) => update({ priority: (event.target.value || null) as ItemPriority | null })}
+              >
+                <option value="">{t('No priority')}</option>
+                {PRIORITIES.map((priority) => <option key={priority} value={priority}>{t(priority)}</option>)}
               </SelectField>
               <DateField
                 id="start-date"
