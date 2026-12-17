@@ -4,8 +4,10 @@ import PageHeading from '../components/base/PageHeading';
 import SelectField from '../components/base/SelectField';
 import CompletedItemsList from './CompletedItemsList';
 import './secondary-pages.css';
+import { useI18n } from '../i18n';
 
 export default function CompletedPage() {
+  const { t } = useI18n();
   const items = useItemStore((state) => state.completedItems);
   const loading = useItemStore((state) => state.loading);
   const loadCompletedItems = useItemStore((state) => state.loadCompletedItems);
@@ -33,26 +35,26 @@ export default function CompletedPage() {
 
   return (
     <div className="secondary-page">
-      <PageHeading title="Completed items" description="Review finished and canceled work." />
+      <PageHeading title={t('Completed items')} description={t('Review finished and canceled work.')} />
       <div className="completed-filters">
         <label className="search-field">
-          Search items
+          {t('Search items')}
           <input
-            aria-label="Search completed items"
+            aria-label={t('Search completed items')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by title"
+            placeholder={t('Search by title')}
           />
         </label>
-        <SelectField label="Type" labelClassName="filter-field" aria-label="Filter by type" value={type} onChange={(event) => setType(event.target.value)}>
-            <option>All types</option>
+        <SelectField label={t('Type')} labelClassName="filter-field" aria-label={t('Filter by type')} value={type} onChange={(event) => setType(event.target.value)}>
+            <option value="All types">{t('All types')}</option>
             {['Goal', 'Area', 'Project', 'Initiative', 'Task'].map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>{t(value)}</option>
             ))}
         </SelectField>
       </div>
       {loading ? (
-        <p className="page-empty">Loading completed items…</p>
+        <p className="page-empty">{t('Loading completed items…')}</p>
       ) : (
         <div className="completed-lists">
           <CompletedItemsList title="Done" items={done} openItem={openItem} />

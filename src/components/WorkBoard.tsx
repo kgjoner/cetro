@@ -8,6 +8,7 @@ import WorkBoardHeader from './WorkBoardHeader';
 import WorkBoardToolBar from './WorkBoardToolBar';
 import BaseButton from './base/BaseButton';
 import './work-board.css';
+import { useI18n, translateError } from '../i18n';
 
 const statusClass: Record<(typeof BOARD_STATUSES)[number], string> = {
   Backlog: 'status-backlog',
@@ -27,6 +28,7 @@ function subtractMonths(date: Date, count: number) {
 }
 
 export default function WorkBoard() {
+  const { t } = useI18n();
   const activeType = useItemStore((state) => state.activeType);
   const items = useItemStore((state) => state.items);
   const retentionPeriod = useItemStore((state) => state.retentionPeriod);
@@ -72,14 +74,14 @@ export default function WorkBoard() {
 
       {loadError && (
         <div className="inline-error" role="alert">
-          <span>{loadError}</span>
+          <span>{translateError(document.documentElement.lang === 'pt-BR' || document.documentElement.lang === 'es' ? document.documentElement.lang : 'en', loadError)}</span>
           <button type="button" onClick={() => void loadItems(activeType)}>
-            Retry
+            {t('Retry')}
           </button>
           <BaseButton
             className="error-dismiss"
             type="button"
-            aria-label="Dismiss error"
+            aria-label={t('Dismiss error')}
             onClick={dismissError}
           >
             <CloseIcon />
@@ -87,12 +89,12 @@ export default function WorkBoard() {
         </div>
       )}
 
-      <section className="board" aria-label={`${activeType} status board`}>
+      <section className="board" aria-label={`${t(activeType)} ${t('status board')}`}>
         {BOARD_STATUSES.map((status, index) => (
           <section
             key={status}
             className={`status-column ${draggedId !== null ? 'is-drop-ready' : ''}`}
-            aria-label={`${status}, ${itemsByStatus[status].length} items`}
+            aria-label={`${t(status)}, ${itemsByStatus[status].length} ${t(itemsByStatus[status].length === 1 ? 'item' : 'items')}`}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
@@ -105,7 +107,7 @@ export default function WorkBoard() {
                 className={`column-marker ${statusClass[status]}`}
                 aria-hidden="true"
               />
-              <h2>{status}</h2>
+              <h2>{t(status)}</h2>
               <span className="column-count">
                 {itemsByStatus[status].length}
               </span>
@@ -113,7 +115,7 @@ export default function WorkBoard() {
                 <button
                   type="button"
                   className="column-menu"
-                  aria-label={`More options for ${status}`}
+                  aria-label={`${t('More options for')} ${t(status)}`}
                 >
                   <MoreIcon />
                 </button>
@@ -121,7 +123,7 @@ export default function WorkBoard() {
             </header>
             <div className="column-items">
               {loading ? (
-                <div className="skeleton-card" aria-label="Loading items">
+                <div className="skeleton-card" aria-label={t('Loading items')}>
                   <i />
                   <i />
                   <i />
@@ -138,7 +140,7 @@ export default function WorkBoard() {
                 ))
               )}
               {!loading && itemsByStatus[status].length === 0 && (
-                <div className="column-empty">No items</div>
+                <div className="column-empty">{t('No items')}</div>
               )}
             </div>
           </section>
@@ -149,11 +151,11 @@ export default function WorkBoard() {
             <span className="empty-mark">
               <BoardIcon />
             </span>
-            <strong>No {activeType.toLowerCase()} items yet</strong>
-            <span>Create an item to start organizing this level.</span>
+            <strong>{t('No {type} items yet', { type: t(activeType).toLowerCase() })}</strong>
+            <span>{t('Create an item to start organizing this level.')}</span>
             <BaseButton type="button" variant="secondary" onClick={openCreate}>
               <PlusIcon />
-              New item
+              {t('New item')}
             </BaseButton>
           </div>
         )}

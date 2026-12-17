@@ -1,4 +1,5 @@
 import './mode-toggle.css';
+import { useI18n } from '../../i18n';
 
 type ModeToggleProps<T extends string> = {
   modes: { label: string; value: T }[];
@@ -11,8 +12,9 @@ export default function ModeToggle<T extends string>({
   selectedMode,
   selectMode,
 }: ModeToggleProps<T>) {
+  const { t } = useI18n();
   return (
-    <div className="mode-toggle" role="group" aria-label="Description view">
+    <div className="mode-toggle" role="group" aria-label={t('Description view')}>
       {modes.map((mode) => (
         <button
           key={mode.value}
@@ -20,7 +22,7 @@ export default function ModeToggle<T extends string>({
           className={selectedMode === mode.value ? 'mode-active' : ''}
           onClick={() => selectMode(mode.value)}
         >
-          {mode.label}
+          {t(mode.label)}
         </button>
       ))}
     </div>

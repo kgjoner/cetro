@@ -1,4 +1,5 @@
 import './title-input.css';
+import { useI18n } from '../../i18n';
 
 export default function TitleInput({
   id,
@@ -11,10 +12,11 @@ export default function TitleInput({
   onChange: (value: string) => void;
   placeholder?: string;
 }) {
+  const { t } = useI18n();
   return (
     <>
       <label className="sr-only" htmlFor={id}>
-        Title
+        {t('Title')}
       </label>
       <input
         id={id}

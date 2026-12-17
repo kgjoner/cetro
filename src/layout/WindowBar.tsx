@@ -3,8 +3,10 @@ import { MinimizeIcon, RestoreIcon, MaximizeIcon, CloseIcon } from '../assets/Ic
 import { monitorFromPoint } from '@tauri-apps/api/window';
 import { useEffect, useState } from 'react';
 import './window-bar.css';
+import { useI18n } from '../i18n';
 
 export default function WindowBar() {
+  const { t } = useI18n();
   const [isMaximized, setIsMaximized] = useState(true);
 
   useEffect(() => {
@@ -71,14 +73,14 @@ export default function WindowBar() {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <span className="window-title">Cetro — Work board</span>
+      <span className="window-title">Cetro — {t('Work board')}</span>
 
       <div className="window-controls">
         <button
           type="button"
           className="window-control"
-          aria-label="Minimize window"
-          title="Minimize"
+          aria-label={t('Minimize window')}
+          title={t('Minimize')}
           onClick={() => void getCurrentWindow().minimize()}
         >
           <MinimizeIcon />
@@ -86,8 +88,8 @@ export default function WindowBar() {
         <button
           type="button"
           className="window-control"
-          aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
-          title={isMaximized ? 'Restore' : 'Maximize'}
+          aria-label={t(isMaximized ? 'Restore window' : 'Maximize window')}
+          title={t(isMaximized ? 'Restore' : 'Maximize')}
           onClick={() => void getCurrentWindow().toggleMaximize()}
         >
           {isMaximized ? <RestoreIcon /> : <MaximizeIcon />}
@@ -95,8 +97,8 @@ export default function WindowBar() {
         <button
           type="button"
           className="window-control window-control-close"
-          aria-label="Close window"
-          title="Close"
+          aria-label={t('Close window')}
+          title={t('Close')}
           onClick={() => void getCurrentWindow().close()}
         >
           <CloseIcon />

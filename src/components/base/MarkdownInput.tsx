@@ -4,6 +4,7 @@ import { useItemStore } from '../../stores/item';
 import ReactMarkdown from 'react-markdown';
 import ModeToggle from './ModeToggle';
 import './markdown-input.css';
+import { useI18n } from '../../i18n';
 
 export default function MarkdownInput({
   onChange,
@@ -11,6 +12,7 @@ export default function MarkdownInput({
   onChange: (value: string) => void;
 }) {
   const panel = useItemStore((state) => state.panel);
+  const { t } = useI18n();
   const [descriptionMode, setDescriptionMode] = useState<'edit' | 'preview'>(
     'edit',
   );
@@ -21,7 +23,7 @@ export default function MarkdownInput({
   return (
     <div>
       <div className="section-heading">
-        <label>Description</label>
+        <label>{t('Description')}</label>
         <ModeToggle
           modes={[
             { label: 'Edit', value: 'edit' },
@@ -36,20 +38,20 @@ export default function MarkdownInput({
           className="markdown-input"
           value={input.description}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Add context, notes, or next steps…"
+          placeholder={t('Add context, notes, or next steps…')}
           rows={12}
-          aria-label="Description in Markdown"
+          aria-label={t('Description in Markdown')}
         />
       ) : (
-        <div className="markdown-preview" aria-label="Markdown preview">
+        <div className="markdown-preview" aria-label={t('Markdown preview')}>
           {input.description.trim() ? (
             <ReactMarkdown>{input.description}</ReactMarkdown>
           ) : (
-            <span className="muted-copy">Nothing to preview yet.</span>
+            <span className="muted-copy">{t('Nothing to preview yet.')}</span>
           )}
         </div>
       )}
-      <span className="field-hint">Markdown supported</span>
+      <span className="field-hint">{t('Markdown supported')}</span>
     </div>
   );
 }
