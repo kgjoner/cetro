@@ -142,6 +142,7 @@ struct Item {
     title: String,
     status: ItemStatus,
     priority: Option<ItemPriority>,
+    color: Option<String>,
     description: String,
     start_date: Option<String>,
     due_date: Option<String>,
@@ -160,6 +161,8 @@ struct ItemInput {
     status: ItemStatus,
     #[serde(default)]
     priority: Option<ItemPriority>,
+    #[serde(default)]
+    color: Option<String>,
     description: String,
     start_date: Option<String>,
     due_date: Option<String>,
@@ -310,6 +313,7 @@ mod tests {
             title: "  Plan the first release  ".into(),
             status: ItemStatus::Backlog,
             priority: None,
+            color: None,
             description: "Details".into(),
             start_date: None,
             due_date: None,

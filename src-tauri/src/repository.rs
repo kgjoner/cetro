@@ -18,12 +18,15 @@ impl Repository {
         if version < 3 {
             connection.execute_batch(include_str!("../migrations/003_item_priority.sql"))?;
         }
+        if version < 4 {
+            connection.execute_batch(include_str!("../migrations/004_item_color.sql"))?;
+        }
         Ok(Self { connection })
     }
 
     pub(crate) fn list_items(&self, item_type: ItemType) -> Result<Vec<Item>, AppError> {
         let mut statement = self.connection.prepare(
-            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority
+            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color
              FROM items WHERE item_type = ?1 ORDER BY created_at ASC, id ASC",
         )?;
         let rows = statement.query_map([item_type.as_str()], row_to_item)?;
@@ -37,11 +40,11 @@ impl Repository {
         timestamp: &str,
     ) -> Result<Item, AppError> {
         self.connection.execute(
-            "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, CASE WHEN ?3 IN ('Done', 'Canceled') THEN ?8 ELSE NULL END, ?9)",
+            "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, CASE WHEN ?3 IN ('Done', 'Canceled') THEN ?8 ELSE NULL END, ?9, ?10)",
             params![
                 input.item_type.as_str(), title, input.status.as_str(), input.description,
-                input.start_date, input.due_date, input.target_date, timestamp, input.priority.map(|p| p.as_str()),
+                input.start_date, input.due_date, input.target_date, timestamp, input.priority.map(|p| p.as_str()), input.color,
             ],
         )?;
         self.get_item(self.connection.last_insert_rowid())?
@@ -59,9 +62,9 @@ impl Repository {
     ) -> Result<Item, AppError> {
         let changed = self.connection.execute(
             "UPDATE items SET item_type = ?1, title = ?2, status = ?3, description = ?4,
-                start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8, priority = ?9,
+                start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8, priority = ?9, color = ?10,
                 completed_at = CASE WHEN ?3 IN ('Done', 'Canceled') THEN
-                    CASE WHEN status = ?3 THEN completed_at ELSE ?8 END ELSE NULL END WHERE id = ?10",
+                    CASE WHEN status = ?3 THEN completed_at ELSE ?8 END ELSE NULL END WHERE id = ?11",
             params![
                 input.item_type.as_str(),
                 title,
@@ -71,7 +74,7 @@ impl Repository {
                 input.due_date,
                 input.target_date,
                 timestamp,
-                input.priority.map(|p| p.as_str()), id,
+                input.priority.map(|p| p.as_str()), input.color, id,
             ],
         )?;
         if changed == 0 {
@@ -84,7 +87,7 @@ impl Repository {
 
     fn get_item(&self, id: i64) -> Result<Option<Item>, AppError> {
         self.connection.query_row(
-            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority
+            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color
              FROM items WHERE id = ?1",
             [id],
             row_to_item,
@@ -128,6 +131,7 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         updated_at: row.get(9)?,
         completed_at: row.get(10)?,
         priority: row.get::<_, Option<String>>(11)?.map(|v| v.parse::<crate::ItemPriority>()).transpose().map_err(to_sql_error)?,
+        color: row.get(12)?,
     })
 }
 
@@ -149,6 +153,7 @@ mod tests {
             title: title.into(),
             status,
             priority: None,
+            color: None,
             description: "A **Markdown** description".into(),
             start_date: Some("2026-12-01".into()),
             due_date: Some("2026-12-10".into()),
