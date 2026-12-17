@@ -3,7 +3,6 @@ import { useItemStore } from '../stores/item';
 import PageHeading from '../components/base/PageHeading';
 import SelectField from '../components/base/SelectField';
 import CompletedItemsList from './CompletedItemsList';
-import './secondary-pages.css';
 import { useI18n } from '../i18n';
 
 export default function CompletedPage() {
@@ -34,31 +33,48 @@ export default function CompletedPage() {
   const canceled = filtered.filter((item) => item.status === 'Canceled');
 
   return (
-    <div className="secondary-page">
-      <PageHeading title={t('Completed items')} description={t('Review finished and canceled work.')} />
-      <div className="completed-filters">
-        <label className="search-field">
+    <div className="flex min-w-0 flex-1 flex-col px-8 py-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4">
+      <PageHeading
+        title={t('Completed items')}
+        description={t('Review finished and canceled work.')}
+      />
+      <div className="mb-6 flex items-end gap-3 max-[40.625rem]:flex-col max-[40.625rem]:items-stretch">
+        <label className="grid max-w-[25rem] flex-1 gap-2 text-sm text-muted max-[40.625rem]:max-w-none">
           {t('Search items')}
           <input
+            className="h-9 rounded-md border border-border bg-surface-sunken px-3 text-font focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus"
             aria-label={t('Search completed items')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('Search by title')}
           />
         </label>
-        <SelectField label={t('Type')} labelClassName="filter-field" aria-label={t('Filter by type')} value={type} onChange={(event) => setType(event.target.value)}>
-            <option value="All types">{t('All types')}</option>
-            {['Goal', 'Area', 'Project', 'Initiative', 'Task'].map((value) => (
-              <option key={value} value={value}>{t(value)}</option>
-            ))}
+        <SelectField
+          label={t('Type')}
+          aria-label={t('Filter by type')}
+          value={type}
+          onChange={(event) => setType(event.target.value)}
+        >
+          <option value="All types">{t('All types')}</option>
+          {['Goal', 'Area', 'Project', 'Initiative', 'Task'].map((value) => (
+            <option key={value} value={value}>
+              {t(value)}
+            </option>
+          ))}
         </SelectField>
       </div>
       {loading ? (
-        <p className="page-empty">{t('Loading completed items…')}</p>
+        <p className="m-0 p-5 text-center text-sm text-muted">
+          {t('Loading completed items…')}
+        </p>
       ) : (
-        <div className="completed-lists">
+        <div className="grid grid-cols-2 gap-5 max-[47.5rem]:grid-cols-1">
           <CompletedItemsList title="Done" items={done} openItem={openItem} />
-          <CompletedItemsList title="Canceled" items={canceled} openItem={openItem} />
+          <CompletedItemsList
+            title="Canceled"
+            items={canceled}
+            openItem={openItem}
+          />
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
-import { PlusIcon } from "../assets/Icons";
-import { useItemStore } from "../stores/item";
-import BaseButton from "./base/BaseButton";
+import { PlusIcon } from '../assets/Icons';
+import { useItemStore } from '../stores/item';
+import BaseButton from './base/BaseButton';
 import PageHeading from './base/PageHeading';
 import { useI18n } from '../i18n';
 
@@ -14,7 +14,8 @@ export default function WorkBoardHeader() {
       description={t('Keep each level of work moving.')}
       action={
         <BaseButton type="button" variant="primary" onClick={openCreate}>
-          <PlusIcon /> <span>{t('New item')}</span>
+          <PlusIcon />
+          {t('New item')}
         </BaseButton>
       }
     />

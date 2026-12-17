@@ -3,7 +3,6 @@ import { useItemStore } from '../../stores/item';
 
 import ReactMarkdown from 'react-markdown';
 import ModeToggle from './ModeToggle';
-import './markdown-input.css';
 import { useI18n } from '../../i18n';
 
 export default function MarkdownInput({
@@ -22,8 +21,10 @@ export default function MarkdownInput({
 
   return (
     <div>
-      <div className="section-heading">
-        <label>{t('Description')}</label>
+      <div className="mb-2 flex items-center justify-between">
+        <label className="text-sm font-semibold text-font">
+          {t('Description')}
+        </label>
         <ModeToggle
           modes={[
             { label: 'Edit', value: 'edit' },
@@ -35,7 +36,7 @@ export default function MarkdownInput({
       </div>
       {descriptionMode === 'edit' ? (
         <textarea
-          className="markdown-input"
+          className="min-h-64 w-full resize-y rounded-md border border-border bg-surface-sunken px-3 py-3 text-sm leading-relaxed text-font placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus"
           value={input.description}
           onChange={(event) => onChange(event.target.value)}
           placeholder={t('Add context, notes, or next steps…')}
@@ -43,15 +44,20 @@ export default function MarkdownInput({
           aria-label={t('Description in Markdown')}
         />
       ) : (
-        <div className="markdown-preview" aria-label={t('Markdown preview')}>
+        <div
+          className="prose-markdown min-h-64 w-full overflow-wrap-anywhere rounded-md border border-border bg-surface-sunken px-3 py-3 text-sm leading-relaxed text-font"
+          aria-label={t('Markdown preview')}
+        >
           {input.description.trim() ? (
             <ReactMarkdown>{input.description}</ReactMarkdown>
           ) : (
-            <span className="muted-copy">{t('Nothing to preview yet.')}</span>
+            <span className="text-muted">{t('Nothing to preview yet.')}</span>
           )}
         </div>
       )}
-      <span className="field-hint">{t('Markdown supported')}</span>
+      <span className="mt-2 block text-xs text-muted">
+        {t('Markdown supported')}
+      </span>
     </div>
   );
 }

@@ -10,7 +10,6 @@ import DateField from './base/DateField';
 import TitleInput from './base/TitleInput';
 import MarkdownInput from './base/MarkdownInput';
 import SelectField from './base/SelectField';
-import './item-panel.css';
 import { useI18n, translate } from '../i18n';
 
 export default function ItemPanel() {
@@ -41,21 +40,21 @@ export default function ItemPanel() {
 
   return (
     <div
-      className="panel-scrim"
+      className="fixed inset-0 z-20 flex justify-end bg-black/25 motion-safe:animate-[scrim-in_140ms_ease-out]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClosePanel();
       }}
     >
       <aside
-        className="item-panel"
+        className="flex h-full w-[min(53.125rem,calc(100vw-1.375rem))] flex-col border-l border-border bg-canvas shadow-[-0.9375rem_0_2.375rem_rgba(32,41,39,0.12)] outline-none motion-safe:animate-[panel-in_200ms_cubic-bezier(0.2,0.8,0.2,1)] max-[40.625rem]:w-full"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={panelRef}
       >
-        <header className="panel-header">
-          <div className="panel-context">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface-low px-6 max-[40.625rem]:px-4">
+          <div className="flex items-center gap-2 text-sm text-muted [&_svg]:size-3">
             <span>{isNew ? t('New item') : `${t(item?.type ?? '')} ${t('item')}`}</span>
             <ChevronIcon />
             <span>{t(input.status)}</span>
@@ -69,9 +68,9 @@ export default function ItemPanel() {
             <CloseIcon />
           </BaseButton>
         </header>
-        <div className="panel-scroll">
-          <div className="panel-title-block">
-          <span className="panel-type-label">{t(input.type)}</span>
+        <div className="min-h-0 flex-1 overflow-auto px-8 py-7 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
+          <div className="mb-7">
+          <span className="mb-2 inline-block text-xs font-semibold text-muted">{t(input.type)}</span>
             <TitleInput
               id={titleId}
               value={input.title}
@@ -79,19 +78,19 @@ export default function ItemPanel() {
               placeholder={t('Item title')}
             />
           </div>
-          <div className="detail-layout">
-            <div className="description-section">
+          <div className="grid grid-cols-[minmax(0,1fr)_14rem] items-start gap-7 max-[56.25rem]:grid-cols-[minmax(0,1fr)_12.8rem] max-[40.625rem]:grid-cols-1">
+            <div className="min-w-0">
               <MarkdownInput
                 onChange={(value) => update({ description: value })}
               />
             </div>
-            <div className="dates-section">
-              <label className="field-label" htmlFor="item-status">
+            <div className="min-w-0 border-l border-border px-3 py-3 max-[40.625rem]:border-l-0 max-[40.625rem]:px-0">
+              <label className="mb-2 block text-sm font-semibold text-font" htmlFor="item-status">
                 {t('Status')}
               </label>
               <SelectField
                 id="item-status"
-                wrapperClassName="panel-select-wrap"
+                wrapperClassName="mb-5 w-full"
                 value={input.status}
                 onChange={(event) => update({ status: event.target.value as ItemStatus })}
               >
@@ -117,16 +116,16 @@ export default function ItemPanel() {
                 value={input.targetDate}
                 onChange={(value) => update({ targetDate: value })}
               />
-              <div className="system-fields">
-                <div>
-                  <span>{t('Created')}</span>
-                  <time>
+              <div className="mt-6 grid gap-3 border-t border-border pt-4 max-[40.625rem]:grid-cols-2">
+                <div className="grid gap-1">
+                  <span className="text-xs text-muted">{t('Created')}</span>
+                  <time className="text-sm tabular-nums">
                     {item ? formatTimestamp(item.createdAt, language) : t('Set when saved')}
                   </time>
                 </div>
-                <div>
-                  <span>{t('Updated')}</span>
-                  <time>
+                <div className="grid gap-1">
+                  <span className="text-xs text-muted">{t('Updated')}</span>
+                  <time className="text-sm tabular-nums">
                     {item ? formatTimestamp(item.updatedAt, language) : t('Set when saved')}
                   </time>
                 </div>
@@ -134,17 +133,17 @@ export default function ItemPanel() {
             </div>
           </div>
         </div>
-        <footer className="panel-footer">
+        <footer className="flex h-[4.25rem] shrink-0 items-center justify-end gap-2 border-t border-border bg-surface px-6 max-[40.625rem]:px-4">
           <button
             type="button"
-            className="button button-secondary"
+            className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-surface px-3 font-semibold hover:bg-surface-low"
             onClick={requestClosePanel}
           >
             {t('Cancel')}
           </button>
           <button
             type="button"
-            className="button button-primary"
+            className="inline-flex min-h-10 items-center justify-center rounded-md bg-action px-3 font-semibold text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-55"
             onClick={() => void savePanel()}
             disabled={saving || titleInvalid}
           >

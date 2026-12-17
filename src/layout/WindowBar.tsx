@@ -2,7 +2,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { MinimizeIcon, RestoreIcon, MaximizeIcon, CloseIcon } from '../assets/Icons';
 import { monitorFromPoint } from '@tauri-apps/api/window';
 import { useEffect, useState } from 'react';
-import './window-bar.css';
 import { useI18n } from '../i18n';
 
 export default function WindowBar() {
@@ -60,7 +59,7 @@ export default function WindowBar() {
 
   return (
     <header
-      className="window-bar"
+      className="flex h-9 shrink-0 select-none items-center justify-end border-b border-[#d4d0cd] bg-[#e9e5e2]"
       onMouseDown={(event) => {
         if (
           event.button === 0 &&
@@ -73,12 +72,12 @@ export default function WindowBar() {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <span className="window-title">Cetro — {t('Work board')}</span>
+      <span className="flex-1 pl-3 text-center text-sm font-semibold text-[#333a38]">Cetro — {t('Work board')}</span>
 
-      <div className="window-controls">
+      <div className="flex h-full">
         <button
           type="button"
-          className="window-control"
+          className="grid h-full w-12 place-items-center bg-transparent text-[#3c4441] hover:bg-[#d8d4d1] [&_svg]:size-4"
           aria-label={t('Minimize window')}
           title={t('Minimize')}
           onClick={() => void getCurrentWindow().minimize()}
@@ -87,7 +86,7 @@ export default function WindowBar() {
         </button>
         <button
           type="button"
-          className="window-control"
+          className="grid h-full w-12 place-items-center bg-transparent text-[#3c4441] hover:bg-[#d8d4d1] [&_svg]:size-4"
           aria-label={t(isMaximized ? 'Restore window' : 'Maximize window')}
           title={t(isMaximized ? 'Restore' : 'Maximize')}
           onClick={() => void getCurrentWindow().toggleMaximize()}
@@ -96,7 +95,7 @@ export default function WindowBar() {
         </button>
         <button
           type="button"
-          className="window-control window-control-close"
+          className="grid h-full w-12 place-items-center bg-transparent text-[#3c4441] hover:bg-[#c42b1c] hover:text-white [&_svg]:size-4"
           aria-label={t('Close window')}
           title={t('Close')}
           onClick={() => void getCurrentWindow().close()}

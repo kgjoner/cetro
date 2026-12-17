@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import './page-heading.css';
 
 export default function PageHeading({ title, description, action, className = '' }: { title: string; description: string; action?: ReactNode; className?: string }) {
-  return <header className={`page-heading ${className}`}><div><h1>{title}</h1><p>{description}</p></div>{action}</header>;
+  return <header className={`mb-6 flex items-center justify-between gap-5 max-[47.5rem]:mb-5 ${className}`}><div><h1 className="m-0 text-3xl font-semibold leading-tight tracking-tight max-[47.5rem]:text-2xl">{title}</h1><p className="mt-2 text-sm text-muted">{description}</p></div>{action}</header>;
 }
