@@ -19,7 +19,7 @@ export default function TitleInput({
       </label>
       <input
         id={id}
-        className="block w-full rounded px-2 py-1 text-3xl font-semibold leading-tight tracking-tight text-font placeholder:text-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="block w-full rounded px-2 py-1 text-page text-font placeholder:text-muted/50"
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}

@@ -27,8 +27,8 @@ export default function ItemCard({ item, draggedId, setDraggedId, openItem }: {
         className="flex w-full flex-col gap-3 bg-transparent text-left"
         onClick={() => openItem(item.id)}
       >
-        <span className="font-medium text-font">{item.title}</span>
-        <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span className="text-font">{item.title}</span>
+        <span className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="[&_svg]:size-4"><CalendarIcon /></span>
             {item.dueDate ? formatDate(item.dueDate, language) : t('No due date')}

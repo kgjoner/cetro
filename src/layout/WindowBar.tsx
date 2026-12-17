@@ -72,7 +72,7 @@ export default function WindowBar() {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <span className="flex-1 pl-3 text-center text-sm font-semibold text-[#333a38]">Cetro — {t('Work board')}</span>
+      <span className="flex-1 pl-3 text-center text-label text-[#333a38]">Cetro — {t('Work board')}</span>
 
       <div className="flex h-full">
         <button

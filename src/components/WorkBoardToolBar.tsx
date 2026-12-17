@@ -20,7 +20,7 @@ export default function WorkBoardToolBar({ itemsCount }: { itemsCount: number })
         {ITEM_TYPES.map((type) => <option key={type} value={type}>{t(type)}</option>)}
       </SelectField>
 
-      <span className="text-sm tabular-nums text-muted">
+      <span className="text-label tabular-nums text-muted">
         {itemsCount} {t(itemsCount === 1 ? 'item' : 'items')}
       </span>
     </div>

@@ -18,7 +18,7 @@ export default function ModeToggle<T extends string>({
         <button
           key={mode.value}
           type="button"
-          className={`min-h-7 rounded px-2 text-xs ${selectedMode === mode.value ? 'bg-surface-low text-font shadow-sm' : 'bg-transparent text-muted'}`}
+          className={`min-h-7 rounded px-2 text-caption ${selectedMode === mode.value ? 'bg-surface-low text-font shadow-sm' : 'bg-transparent text-muted'}`}
           onClick={() => selectMode(mode.value)}
         >
           {t(mode.label)}

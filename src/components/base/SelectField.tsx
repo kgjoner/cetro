@@ -22,7 +22,7 @@ export default function SelectField({
     >
       <select
         id={id}
-        className={`h-9 w-full min-w-32 appearance-none rounded-md border border-border bg-surface-sunken py-0 pl-3 pr-8 text-font focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus ${className}`}
+        className={`h-9 w-full min-w-32 appearance-none rounded-md border border-border bg-surface-sunken py-0 pl-3 pr-8 text-font ${className}`}
         {...props}
       >
         {children}
@@ -34,7 +34,7 @@ export default function SelectField({
   );
   return label ? (
     <label
-      className={`flex flex-col gap-2 text-sm text-muted ${labelClassName}`}
+      className={`flex flex-col gap-2 text-label text-muted ${labelClassName}`}
       htmlFor={id}
     >
       {label}

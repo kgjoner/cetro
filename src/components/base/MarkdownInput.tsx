@@ -22,7 +22,7 @@ export default function MarkdownInput({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <label className="text-sm font-semibold text-font">
+        <label className="text-label text-muted">
           {t('Description')}
         </label>
         <ModeToggle
@@ -36,7 +36,7 @@ export default function MarkdownInput({
       </div>
       {descriptionMode === 'edit' ? (
         <textarea
-          className="min-h-64 w-full resize-y rounded-md border border-border bg-surface-sunken px-3 py-3 text-sm leading-relaxed text-font placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus"
+          className="min-h-64 w-full resize-y rounded-md border border-border bg-surface-sunken px-3 py-3 text-label text-font placeholder:text-muted"
           value={input.description}
           onChange={(event) => onChange(event.target.value)}
           placeholder={t('Add context, notes, or next steps…')}
@@ -45,7 +45,7 @@ export default function MarkdownInput({
         />
       ) : (
         <div
-          className="prose-markdown min-h-64 w-full overflow-wrap-anywhere rounded-md border border-border bg-surface-sunken px-3 py-3 text-sm leading-relaxed text-font"
+          className="prose-markdown min-h-64 w-full overflow-wrap-anywhere rounded-md border border-border bg-surface-sunken px-3 py-3 text-label text-font"
           aria-label={t('Markdown preview')}
         >
           {input.description.trim() ? (
@@ -55,7 +55,7 @@ export default function MarkdownInput({
           )}
         </div>
       )}
-      <span className="mt-2 block text-xs text-muted">
+      <span className="mt-2 block text-caption text-muted">
         {t('Markdown supported')}
       </span>
     </div>

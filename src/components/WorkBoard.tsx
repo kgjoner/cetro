@@ -22,7 +22,11 @@ function subtractMonths(date: Date, count: number) {
   const day = date.getDate();
   date.setDate(1);
   date.setMonth(date.getMonth() - count);
-  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  const lastDay = new Date(
+    date.getFullYear(),
+    date.getMonth() + 1,
+    0,
+  ).getDate();
   date.setDate(Math.min(day, lastDay));
 }
 
@@ -48,15 +52,21 @@ export default function WorkBoard() {
 
   const visibleItems = itemsType === activeType ? items : [];
   const doneCutoffDate = new Date();
-  if (retentionPeriod === 'day') doneCutoffDate.setDate(doneCutoffDate.getDate() - 1);
-  else if (retentionPeriod === 'twoWeeks') doneCutoffDate.setDate(doneCutoffDate.getDate() - 14);
+  if (retentionPeriod === 'day')
+    doneCutoffDate.setDate(doneCutoffDate.getDate() - 1);
+  else if (retentionPeriod === 'twoWeeks')
+    doneCutoffDate.setDate(doneCutoffDate.getDate() - 14);
   else if (retentionPeriod === 'month') subtractMonths(doneCutoffDate, 1);
   else if (retentionPeriod === 'quarter') subtractMonths(doneCutoffDate, 3);
   else doneCutoffDate.setDate(doneCutoffDate.getDate() - 7);
   const doneCutoff = doneCutoffDate.getTime();
-  const boardItems = visibleItems.filter((item) => item.status !== 'Canceled' && (
-    item.status !== 'Done' || (item.completedAt !== null && Date.parse(item.completedAt) >= doneCutoff)
-  ));
+  const boardItems = visibleItems.filter(
+    (item) =>
+      item.status !== 'Canceled' &&
+      (item.status !== 'Done' ||
+        (item.completedAt !== null &&
+          Date.parse(item.completedAt) >= doneCutoff)),
+  );
 
   const itemsByStatus = Object.fromEntries(
     BOARD_STATUSES.map((status) => [
@@ -72,9 +82,24 @@ export default function WorkBoard() {
       <WorkBoardToolBar itemsCount={boardItems.length} />
 
       {loadError && (
-        <div className="mb-4 -mt-1 flex items-center gap-3 rounded-md border border-danger/30 bg-surface-sunken px-3 py-2.5 text-sm text-danger" role="alert">
-          <span>{translateError(document.documentElement.lang === 'pt-BR' || document.documentElement.lang === 'es' ? document.documentElement.lang : 'en', loadError)}</span>
-            <button className="ml-auto cursor-pointer font-semibold underline" type="button" onClick={() => void loadItems(activeType)}>
+        <div
+          className="mb-4 -mt-1 flex items-center gap-3 rounded-md border border-danger/30 bg-surface-sunken px-3 py-2.5 text-label text-danger"
+          role="alert"
+        >
+          <span>
+            {translateError(
+              document.documentElement.lang === 'pt-BR' ||
+                document.documentElement.lang === 'es'
+                ? document.documentElement.lang
+                : 'en',
+              loadError,
+            )}
+          </span>
+          <button
+            className="ml-auto cursor-pointer underline"
+            type="button"
+            onClick={() => void loadItems(activeType)}
+          >
             {t('Retry')}
           </button>
           <BaseButton
@@ -89,7 +114,10 @@ export default function WorkBoard() {
         </div>
       )}
 
-      <section className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(14.375rem,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]" aria-label={`${t(activeType)} ${t('status board')}`}>
+      <section
+        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(14.375rem,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
+        aria-label={`${t(activeType)} ${t('status board')}`}
+      >
         {BOARD_STATUSES.map((status, index) => (
           <section
             key={status}
@@ -107,8 +135,10 @@ export default function WorkBoard() {
                 className={`size-2 shrink-0 rounded-full bg-current ${statusClass[status]}`}
                 aria-hidden="true"
               />
-              <h2 className="m-0 whitespace-nowrap text-sm font-semibold">{t(status)}</h2>
-              <span className="inline-grid min-w-5 h-5 place-items-center rounded-full bg-white/70 px-1.5 text-xs tabular-nums text-muted">
+              <h2 className="m-0 whitespace-nowrap text-label font-semibold">
+                {t(status)}
+              </h2>
+              <span className="inline-grid min-w-5 h-5 place-items-center rounded-full bg-white/70 px-1.5 text-caption tabular-nums text-muted">
                 {itemsByStatus[status].length}
               </span>
               {index === 0 && (
@@ -123,7 +153,10 @@ export default function WorkBoard() {
             </header>
             <div className="grid min-h-30 content-start gap-2">
               {loading ? (
-                <div className="grid gap-3 rounded-lg border border-border bg-surface p-4" aria-label={t('Loading items')}>
+                <div
+                  className="grid gap-3 rounded-lg border border-border bg-surface p-4"
+                  aria-label={t('Loading items')}
+                >
                   <i className="h-2 w-3/4 rounded-full bg-surface-low" />
                   <i className="h-2 w-full rounded-full bg-surface-low" />
                   <i className="h-2 w-1/2 rounded-full bg-surface-low" />
@@ -140,7 +173,9 @@ export default function WorkBoard() {
                 ))
               )}
               {!loading && itemsByStatus[status].length === 0 && (
-                <div className="px-1 py-3 text-center text-xs text-muted">{t('No items')}</div>
+                <div className="px-1 py-3 text-center text-caption text-muted">
+                  {t('No items')}
+                </div>
               )}
             </div>
           </section>
@@ -151,8 +186,12 @@ export default function WorkBoard() {
             <span className="mb-1 grid size-10 place-items-center rounded-lg bg-action-soft text-action [&_svg]:size-6">
               <BoardIcon />
             </span>
-            <strong className="text-base">{t('No {type} items yet', { type: t(activeType).toLowerCase() })}</strong>
-            <span className="text-sm leading-relaxed text-muted">{t('Create an item to start organizing this level.')}</span>
+            <strong className="text-body">
+              {t('No {type} items yet', { type: t(activeType).toLowerCase() })}
+            </strong>
+            <span className="text-label text-muted">
+              {t('Create an item to start organizing this level.')}
+            </span>
             <BaseButton type="button" variant="secondary" onClick={openCreate}>
               <PlusIcon />
               {t('New item')}

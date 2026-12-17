@@ -39,10 +39,10 @@ export default function CompletedPage() {
         description={t('Review finished and canceled work.')}
       />
       <div className="mb-6 flex items-end gap-3 max-[40.625rem]:flex-col max-[40.625rem]:items-stretch">
-        <label className="grid max-w-[25rem] flex-1 gap-2 text-sm text-muted max-[40.625rem]:max-w-none">
+        <label className="grid max-w-[25rem] flex-1 gap-2 text-label text-muted max-[40.625rem]:max-w-none">
           {t('Search items')}
           <input
-            className="h-9 rounded-md border border-border bg-surface-sunken px-3 text-font focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus"
+            className="h-9 rounded-md border border-border bg-surface-sunken px-3 text-font"
             aria-label={t('Search completed items')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -64,7 +64,7 @@ export default function CompletedPage() {
         </SelectField>
       </div>
       {loading ? (
-        <p className="m-0 p-5 text-center text-sm text-muted">
+        <p className="m-0 p-5 text-center text-label text-muted">
           {t('Loading completed items…')}
         </p>
       ) : (

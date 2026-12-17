@@ -29,8 +29,8 @@ export default function SettingsPage() {
       <div className="flex flex-col gap-4">
         <section className="flex max-w-[45rem] items-center justify-between gap-6 rounded-lg border border-border bg-surface-low p-5 max-[47.5rem]:flex-col max-[47.5rem]:items-stretch">
           <div className="h-full">
-            <h2>{t('Language')}</h2>
-            <p className="mt-2 max-w-[27rem] text-sm leading-relaxed text-muted">
+            <h2 className="font-semibold">{t('Language')}</h2>
+            <p className="mt-2 max-w-[27rem] text-label text-muted">
               {t('Choose the language used throughout Cetro.')}
             </p>
           </div>
@@ -53,8 +53,8 @@ export default function SettingsPage() {
         </section>
         <section className="flex max-w-[45rem] items-center justify-between gap-6 rounded-lg border border-border bg-surface-low p-5 max-[47.5rem]:flex-col max-[47.5rem]:items-stretch">
           <div>
-            <h2>{t('Keep done items on the work board')}</h2>
-            <p className="mt-2 max-w-[27rem] text-sm leading-relaxed text-muted">
+            <h2 className="font-semibold text-label">{t('Keep done items on the work board')}</h2>
+            <p className="mt-2 max-w-[27rem] text-label text-muted">
               {t(
                 'Done items are removed from the board after this period. You can still find them in Completed items.',
               )}

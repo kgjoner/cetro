@@ -54,8 +54,10 @@ export default function ItemPanel() {
         ref={panelRef}
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface-low px-6 max-[40.625rem]:px-4">
-          <div className="flex items-center gap-2 text-sm text-muted [&_svg]:size-3">
-            <span>{isNew ? t('New item') : `${t(item?.type ?? '')} ${t('item')}`}</span>
+          <div className="flex items-center gap-2 text-label text-muted [&_svg]:size-3">
+            <span>
+              {isNew ? t('New item') : `${t(item?.type ?? '')} ${t('item')}`}
+            </span>
             <ChevronIcon />
             <span>{t(input.status)}</span>
           </div>
@@ -68,9 +70,12 @@ export default function ItemPanel() {
             <CloseIcon />
           </BaseButton>
         </header>
+
         <div className="min-h-0 flex-1 overflow-auto px-8 py-7 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
-          <div className="mb-7">
-          <span className="mb-2 inline-block text-xs font-semibold text-muted">{t(input.type)}</span>
+          <div className="mb-4">
+            <span className="mb-4 inline-block text-caption text-muted">
+              {t(input.type)}
+            </span>
             <TitleInput
               id={titleId}
               value={input.title}
@@ -85,18 +90,20 @@ export default function ItemPanel() {
               />
             </div>
             <div className="min-w-0 border-l border-border px-3 py-3 max-[40.625rem]:border-l-0 max-[40.625rem]:px-0">
-              <label className="mb-2 block text-sm font-semibold text-font" htmlFor="item-status">
-                {t('Status')}
-              </label>
               <SelectField
                 id="item-status"
+                label={t('Status')}
                 wrapperClassName="mb-5 w-full"
                 value={input.status}
-                onChange={(event) => update({ status: event.target.value as ItemStatus })}
+                onChange={(event) =>
+                  update({ status: event.target.value as ItemStatus })
+                }
               >
-                  {STATUSES.map((status) => (
-                    <option key={status} value={status}>{t(status)}</option>
-                  ))}
+                {STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {t(status)}
+                  </option>
+                ))}
               </SelectField>
               <DateField
                 id="start-date"
@@ -118,15 +125,23 @@ export default function ItemPanel() {
               />
               <div className="mt-6 grid gap-3 border-t border-border pt-4 max-[40.625rem]:grid-cols-2">
                 <div className="grid gap-1">
-                  <span className="text-xs text-muted">{t('Created')}</span>
-                  <time className="text-sm tabular-nums">
-                    {item ? formatTimestamp(item.createdAt, language) : t('Set when saved')}
+                  <span className="text-caption text-muted">
+                    {t('Created')}
+                  </span>
+                  <time className="text-label tabular-nums">
+                    {item
+                      ? formatTimestamp(item.createdAt, language)
+                      : t('Set when saved')}
                   </time>
                 </div>
                 <div className="grid gap-1">
-                  <span className="text-xs text-muted">{t('Updated')}</span>
-                  <time className="text-sm tabular-nums">
-                    {item ? formatTimestamp(item.updatedAt, language) : t('Set when saved')}
+                  <span className="text-caption text-muted">
+                    {t('Updated')}
+                  </span>
+                  <time className="text-label tabular-nums">
+                    {item
+                      ? formatTimestamp(item.updatedAt, language)
+                      : t('Set when saved')}
                   </time>
                 </div>
               </div>
@@ -136,18 +151,22 @@ export default function ItemPanel() {
         <footer className="flex h-[4.25rem] shrink-0 items-center justify-end gap-2 border-t border-border bg-surface px-6 max-[40.625rem]:px-4">
           <button
             type="button"
-            className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-surface px-3 font-semibold hover:bg-surface-low"
+            className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-surface px-3 hover:bg-surface-low"
             onClick={requestClosePanel}
           >
             {t('Cancel')}
           </button>
           <button
             type="button"
-            className="inline-flex min-h-10 items-center justify-center rounded-md bg-action px-3 font-semibold text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-55"
+            className="inline-flex min-h-10 items-center justify-center rounded-md bg-action px-3 text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-55"
             onClick={() => void savePanel()}
             disabled={saving || titleInvalid}
           >
-            {saving ? t('Saving…') : isNew ? t('Create item') : t('Save changes')}
+            {saving
+              ? t('Saving…')
+              : isNew
+                ? t('Create item')
+                : t('Save changes')}
           </button>
         </footer>
       </aside>
@@ -160,7 +179,15 @@ function requestClosePanel() {
   if (
     panel &&
     isDirty(panel) &&
-    !window.confirm(translate(document.documentElement.lang === 'pt-BR' || document.documentElement.lang === 'es' ? document.documentElement.lang : 'en', 'Discard your unsaved changes?'))
+    !window.confirm(
+      translate(
+        document.documentElement.lang === 'pt-BR' ||
+          document.documentElement.lang === 'es'
+          ? document.documentElement.lang
+          : 'en',
+        'Discard your unsaved changes?',
+      ),
+    )
   )
     return;
   dismissPanel();
