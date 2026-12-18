@@ -18,7 +18,7 @@ import MarkdownInput from './base/MarkdownInput';
 import SelectField from './base/SelectField';
 import { useI18n, translate } from '../i18n';
 import PriorityMark from './PriorityMark';
-import ItemTypeIcon from './ItemTypeIcon';
+import ItemBreadcrumb from './ItemBreadcrumb';
 import ItemRelations from './ItemRelations';
 import ErrorBoundary from './base/ErrorBoundary';
 
@@ -67,7 +67,16 @@ export default function ItemPanel() {
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface-low px-6 max-[40.625rem]:px-4">
           <div className="flex items-center gap-2 text-label text-muted [&_svg]:size-3">
-            {panelHistory.length > 0 && <button type="button" onClick={backPanel} className="mr-1 rounded px-2 py-1 text-label text-action hover:bg-surface" aria-label={t('Back to previous item')}>← {t('Back')}</button>}
+            {panelHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={backPanel}
+                className="mr-1 rounded px-2 py-1 text-label text-focus hover:bg-surface"
+                aria-label={t('Back to previous item')}
+              >
+                ← {t('Back')}
+              </button>
+            )}
             <span>
               {isNew ? t('New item') : `${t(item?.type ?? '')} ${t('item')}`}
             </span>
@@ -86,14 +95,7 @@ export default function ItemPanel() {
 
         <div className="min-h-0 flex-1 overflow-auto px-8 py-7 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
           <div className="mb-4">
-            <div className="mb-4 flex items-center gap-1 text-caption text-muted">
-              <ItemTypeIcon
-                type={input.type}
-                className="size-4"
-                style={{ color: input.color ?? undefined }}
-              />
-              {t(input.type)}
-            </div>
+            <ItemBreadcrumb input={input} itemId={item?.id} />
             <TitleInput
               id={titleId}
               value={input.title}
@@ -106,7 +108,9 @@ export default function ItemPanel() {
               <MarkdownInput
                 onChange={(value) => update({ description: value })}
               />
-              <ErrorBoundary fallback={<div>{t('Failed to load item relations.')}</div>}>
+              <ErrorBoundary
+                fallback={<div>{t('Failed to load item relations.')}</div>}
+              >
                 <ItemRelations item={item} />
               </ErrorBoundary>
             </div>
