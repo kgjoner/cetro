@@ -143,6 +143,7 @@ struct Item {
     status: ItemStatus,
     priority: Option<ItemPriority>,
     color: Option<String>,
+    parent_id: Option<i64>,
     description: String,
     start_date: Option<String>,
     due_date: Option<String>,
@@ -163,6 +164,8 @@ struct ItemInput {
     priority: Option<ItemPriority>,
     #[serde(default)]
     color: Option<String>,
+    #[serde(default)]
+    parent_id: Option<i64>,
     description: String,
     start_date: Option<String>,
     due_date: Option<String>,
@@ -314,6 +317,7 @@ mod tests {
             status: ItemStatus::Backlog,
             priority: None,
             color: None,
+            parent_id: None,
             description: "Details".into(),
             start_date: None,
             due_date: None,
