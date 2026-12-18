@@ -42,6 +42,7 @@ impl Repository {
         title: &str,
         timestamp: &str,
     ) -> Result<Item, AppError> {
+        self.validate_hierarchy(None, input)?;
         self.connection.execute(
             "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color, parent_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, CASE WHEN ?3 IN ('Done', 'Canceled') THEN ?8 ELSE NULL END, ?9, ?10, ?11)",
@@ -63,6 +64,7 @@ impl Repository {
         title: &str,
         timestamp: &str,
     ) -> Result<Item, AppError> {
+        self.validate_hierarchy(Some(id), input)?;
         let changed = self.connection.execute(
             "UPDATE items SET item_type = ?1, title = ?2, status = ?3, description = ?4,
                 start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8, priority = ?9, color = ?10, parent_id = ?11,
@@ -86,6 +88,30 @@ impl Repository {
         self.get_item(id)?.ok_or_else(|| {
             AppError::Initialization("The updated item could not be read back.".into())
         })
+    }
+
+    fn validate_hierarchy(&self, id: Option<i64>, input: &ItemInput) -> Result<(), AppError> {
+        if let Some(parent_id) = input.parent_id {
+            if Some(parent_id) == id {
+                return Err(AppError::Invalid("An item cannot be its own parent.".into()));
+            }
+            let parent = self.get_item(parent_id)?
+                .ok_or_else(|| AppError::Invalid("The parent item does not exist.".into()))?;
+            if parent.item_type.rank() >= input.item_type.rank() {
+                return Err(AppError::Invalid("The parent must have a higher item type.".into()));
+            }
+        }
+        if let Some(id) = id {
+            let mut statement = self.connection.prepare("SELECT item_type FROM items WHERE parent_id = ?1")?;
+            let children = statement.query_map([id], |row| row.get::<_, String>(0))?;
+            for child in children {
+                let child_type = child?.parse::<ItemType>()?;
+                if input.item_type.rank() >= child_type.rank() {
+                    return Err(AppError::Invalid("The item type must be higher than its children's types.".into()));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn get_item(&self, id: i64) -> Result<Option<Item>, AppError> {
@@ -224,6 +250,25 @@ mod tests {
         assert_eq!(updated.due_date, None);
         assert_eq!(updated.created_at, "2026-12-13T12:00:00Z");
         assert_eq!(updated.updated_at, "2026-12-15T09:30:00Z");
+    }
+
+    #[test]
+    fn enforces_parent_and_child_types_when_changing_type() {
+        let repository = repository();
+        let parent = input(ItemType::Area, "Area", ItemStatus::Backlog);
+        let parent = repository.create_item(&parent, "Area", "now").unwrap();
+        let mut middle = input(ItemType::Project, "Project", ItemStatus::Backlog);
+        middle.parent_id = Some(parent.id);
+        let middle_item = repository.create_item(&middle, "Project", "now").unwrap();
+        let mut child = input(ItemType::Task, "Task", ItemStatus::Backlog);
+        child.parent_id = Some(middle_item.id);
+        repository.create_item(&child, "Task", "now").unwrap();
+        middle.item_type = ItemType::Area;
+        assert!(repository.update_item(middle_item.id, &middle, "Project", "later").is_err());
+        middle.item_type = ItemType::Task;
+        assert!(repository.update_item(middle_item.id, &middle, "Project", "later").is_err());
+        middle.item_type = ItemType::Initiative;
+        assert_eq!(repository.update_item(middle_item.id, &middle, "Project", "later").unwrap().item_type, ItemType::Initiative);
     }
 
     #[test]

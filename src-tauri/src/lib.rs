@@ -30,6 +30,16 @@ enum ItemType {
 }
 
 impl ItemType {
+    fn rank(self) -> u8 {
+        match self {
+            Self::Goal => 0,
+            Self::Area => 1,
+            Self::Project => 2,
+            Self::Initiative => 3,
+            Self::Task => 4,
+        }
+    }
+
     fn as_str(self) -> &'static str {
         match self {
             Self::Goal => "Goal",
