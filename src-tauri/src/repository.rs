@@ -7,6 +7,12 @@ pub(crate) struct Repository {
 }
 
 impl Repository {
+    pub(crate) fn snapshot(&self, path: &std::path::Path) -> Result<(), AppError> {
+        let path = path.to_str().ok_or_else(|| AppError::Invalid("The path must be valid Unicode.".into()))?;
+        self.connection.execute("VACUUM INTO ?1", [path])?;
+        Ok(())
+    }
+
     pub(crate) fn initialize(connection: Connection) -> Result<Self, AppError> {
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version < 1 {

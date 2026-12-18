@@ -1,15 +1,14 @@
 mod repository;
+mod storage;
 
 #[cfg(feature = "desktop")]
 use chrono::{SecondsFormat, Utc};
 #[cfg(feature = "desktop")]
 use repository::Repository;
-#[cfg(feature = "desktop")]
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 #[cfg(feature = "desktop")]
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{path::Path, sync::{Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 #[cfg(feature = "desktop")]
 use tauri::{Manager, State};
 use thiserror::Error;
@@ -17,6 +16,8 @@ use thiserror::Error;
 #[cfg(feature = "desktop")]
 struct AppState {
     repository: Mutex<Repository>,
+    storage: Mutex<storage::Storage>,
+    dirty: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -251,9 +252,11 @@ fn list_items(item_type: String, state: State<'_, AppState>) -> Result<Vec<Item>
 fn create_item(input: ItemInput, state: State<'_, AppState>) -> Result<Item, String> {
     let title = validate_input(&input).map_err(String::from)?;
     let timestamp = now_timestamp();
-    lock_repository(&state)
+    let result = lock_repository(&state)
         .and_then(|repository| repository.create_item(&input, &title, &timestamp))
-        .map_err(String::from)
+        .map_err(String::from);
+    if result.is_ok() { state.dirty.store(true, Ordering::Relaxed); }
+    result
 }
 
 #[cfg(feature = "desktop")]
@@ -261,9 +264,11 @@ fn create_item(input: ItemInput, state: State<'_, AppState>) -> Result<Item, Str
 fn update_item(id: i64, input: ItemInput, state: State<'_, AppState>) -> Result<Item, String> {
     let title = validate_input(&input).map_err(String::from)?;
     let timestamp = now_timestamp();
-    lock_repository(&state)
+    let result = lock_repository(&state)
         .and_then(|repository| repository.update_item(id, &input, &title, &timestamp))
-        .map_err(String::from)
+        .map_err(String::from);
+    if result.is_ok() { state.dirty.store(true, Ordering::Relaxed); }
+    result
 }
 
 #[cfg(feature = "desktop")]
@@ -277,18 +282,50 @@ fn get_retention_period(state: State<'_, AppState>) -> Result<String, String> {
 #[cfg(feature = "desktop")]
 #[tauri::command]
 fn set_retention_period(period: String, state: State<'_, AppState>) -> Result<(), String> {
-    lock_repository(&state)
+    let result = lock_repository(&state)
         .and_then(|repository| repository.set_retention_period(&period))
-        .map_err(String::from)
+        .map_err(String::from);
+    if result.is_ok() { state.dirty.store(true, Ordering::Relaxed); }
+    result
 }
 
 #[cfg(feature = "desktop")]
-fn open_database(app_data_dir: PathBuf) -> Result<Repository, AppError> {
-    fs::create_dir_all(&app_data_dir)
-        .map_err(|error| AppError::Initialization(error.to_string()))?;
-    let connection = Connection::open(app_data_dir.join("cetro.sqlite3"))?;
-    connection.pragma_update(None, "foreign_keys", "ON")?;
-    Repository::initialize(connection)
+fn lock_storage<'a>(state: &'a State<'_, AppState>) -> Result<std::sync::MutexGuard<'a, storage::Storage>, AppError> {
+    state.storage.lock().map_err(|_| AppError::Lock)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn get_storage_info(state: State<'_, AppState>) -> Result<storage::StorageInfo, String> {
+    lock_storage(&state).map(|storage| storage.info()).map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn probe_data_directory(path: String, state: State<'_, AppState>) -> Result<bool, String> {
+    lock_storage(&state).and_then(|storage| storage.probe(Path::new(&path))).map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn list_folders(path: String) -> Result<storage::FolderListing, String> {
+    storage::list_folders(Path::new(&path)).map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn set_data_directory(path: String, mode: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut repository = lock_repository(&state).map_err(String::from)?;
+    let mut storage = lock_storage(&state).map_err(String::from)?;
+    storage.switch(&mut repository, Path::new(&path), &mode).map_err(String::from)?;
+    state.dirty.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn set_backup_directory(path: Option<String>, state: State<'_, AppState>) -> Result<(), String> {
+    lock_storage(&state).and_then(|mut storage| storage.set_backup(path.as_deref().map(Path::new))).map_err(String::from)
 }
 
 #[cfg(feature = "desktop")]
@@ -298,10 +335,30 @@ pub fn run() {
             let app_data_dir = app.path().app_data_dir().map_err(|error| {
                 std::io::Error::other(format!("Could not resolve app data directory: {error}"))
             })?;
-            let repository = open_database(app_data_dir)
+            let (storage, repository) = storage::Storage::start(app_data_dir)
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
             app.manage(AppState {
                 repository: Mutex::new(repository),
+                storage: Mutex::new(storage),
+                dirty: AtomicBool::new(true),
+            });
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                {
+                    let state = handle.state::<AppState>();
+                    if let (Ok(repository), Ok(mut storage)) = (state.repository.lock(), state.storage.lock()) {
+                        let before = storage.info().last_backup;
+                        let dirty = state.dirty.load(Ordering::Relaxed);
+                        match storage.backup(&repository, Utc::now().timestamp(), dirty) {
+                            Ok(()) => {
+                                storage.backup_error = None;
+                                if storage.info().last_backup != before { state.dirty.store(false, Ordering::Relaxed); }
+                            }
+                            Err(error) => storage.backup_error = Some(error.to_string()),
+                        }
+                    };
+                }
+                std::thread::sleep(Duration::from_secs(60));
             });
             Ok(())
         })
@@ -310,7 +367,12 @@ pub fn run() {
             create_item,
             update_item,
             get_retention_period,
-            set_retention_period
+            set_retention_period,
+            get_storage_info,
+            probe_data_directory,
+            list_folders,
+            set_data_directory,
+            set_backup_directory
         ])
         .run(tauri::generate_context!())
         .expect("error while running Cetro");
