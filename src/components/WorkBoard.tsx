@@ -9,15 +9,7 @@ import WorkBoardToolBar from './WorkBoardToolBar';
 import BaseButton from './base/BaseButton';
 import { useI18n, translateError } from '../i18n';
 import { byPriority } from '../utils/item';
-
-const statusClass: Record<(typeof BOARD_STATUSES)[number], string> = {
-  Backlog: 'text-[var(--status-backlog)]',
-  'Waiting execution': 'text-[var(--status-waiting-execution)]',
-  Execution: 'text-[var(--status-execution)]',
-  'Waiting validation': 'text-[var(--status-waiting-validation)]',
-  Validation: 'text-[var(--status-validation)]',
-  Done: 'text-[var(--status-done)]',
-};
+import WorkBoardColumn from './WorkBoardColumn';
 
 function subtractMonths(date: Date, count: number) {
   const day = date.getDate();
@@ -116,70 +108,31 @@ export default function WorkBoard() {
       )}
 
       <section
-        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(14.375rem,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
+        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
         aria-label={`${t(activeType)} ${t('status board')}`}
       >
-        {BOARD_STATUSES.map((status, index) => (
-          <section
+        {BOARD_STATUSES.map((status) => (
+          <WorkBoardColumn
             key={status}
-            className={`min-h-[25rem] min-w-[14.375rem] max-w-[19.375rem] rounded-lg border border-transparent px-2 pb-3 transition-colors max-[40.625rem]:max-w-none ${draggedId !== null ? 'bg-focus-soft' : 'bg-surface-low'}`}
-            aria-label={`${t(status)}, ${itemsByStatus[status].length} ${t(itemsByStatus[status].length === 1 ? 'item' : 'items')}`}
-            onDragOver={(event) => event.preventDefault()}
+            status={status}
+            dragging={draggedId !== null}
+            loading={loading}
             onDrop={(event) => {
               event.preventDefault();
               if (draggedId !== null) void moveItem(draggedId, status);
               setDraggedId(null);
             }}
           >
-            <header className="flex h-12 items-center gap-2 px-0.5">
-              <span
-                className={`size-2 shrink-0 rounded-full bg-current ${statusClass[status]}`}
-                aria-hidden="true"
+            {itemsByStatus[status].map((item) => (
+              <ItemCard
+                key={item.id}
+                item={item}
+                draggedId={draggedId}
+                setDraggedId={setDraggedId}
+                openItem={openItem}
               />
-              <h2 className="m-0 whitespace-nowrap text-label font-semibold">
-                {t(status)}
-              </h2>
-              <span className="inline-grid min-w-5 h-5 place-items-center rounded-full bg-white/70 px-1.5 text-caption tabular-nums text-muted">
-                {itemsByStatus[status].length}
-              </span>
-              {index === 0 && (
-                <button
-                  type="button"
-                  className="ml-auto grid size-8 place-items-center rounded-md bg-transparent text-muted opacity-75 hover:bg-surface hover:opacity-100 [&_svg]:size-4"
-                  aria-label={`${t('More options for')} ${t(status)}`}
-                >
-                  <MoreIcon />
-                </button>
-              )}
-            </header>
-            <div className="grid min-h-30 content-start gap-2">
-              {loading ? (
-                <div
-                  className="grid gap-3 rounded-lg border border-border bg-surface p-4"
-                  aria-label={t('Loading items')}
-                >
-                  <i className="h-2 w-3/4 rounded-full bg-surface-low" />
-                  <i className="h-2 w-full rounded-full bg-surface-low" />
-                  <i className="h-2 w-1/2 rounded-full bg-surface-low" />
-                </div>
-              ) : (
-                itemsByStatus[status].map((item) => (
-                  <ItemCard
-                    key={item.id}
-                    item={item}
-                    draggedId={draggedId}
-                    setDraggedId={setDraggedId}
-                    openItem={openItem}
-                  />
-                ))
-              )}
-              {!loading && itemsByStatus[status].length === 0 && (
-                <div className="px-1 py-3 text-center text-caption text-muted">
-                  {t('No items')}
-                </div>
-              )}
-            </div>
-          </section>
+            ))}
+          </WorkBoardColumn>
         ))}
 
         {!loading && boardItems.length === 0 && !loadError && (
@@ -193,7 +146,11 @@ export default function WorkBoard() {
             <span className="text-label text-muted">
               {t('Create an item to start organizing this level.')}
             </span>
-            <BaseButton type="button" variant="secondary" onClick={openCreate}>
+            <BaseButton
+              type="button"
+              variant="secondary"
+              onClick={() => openCreate()}
+            >
               <PlusIcon />
               {t('New item')}
             </BaseButton>
