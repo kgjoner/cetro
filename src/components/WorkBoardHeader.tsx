@@ -13,7 +13,7 @@ export default function WorkBoardHeader() {
       title={t('Work board')}
       description={t('Keep each level of work moving.')}
       action={
-        <BaseButton type="button" variant="primary" onClick={openCreate}>
+        <BaseButton type="button" variant="primary" onClick={() => openCreate()}>
           <PlusIcon />
           {t('New item')}
         </BaseButton>

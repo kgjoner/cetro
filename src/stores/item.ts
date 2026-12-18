@@ -37,6 +37,7 @@ type ItemState = {
   updatePanel: (patch: Partial<ItemInput>) => void;
   dismissPanel: () => void;
   savePanel: () => Promise<void>;
+  changeType: (type: ItemType) => Promise<boolean>;
   moveItem: (id: number, status: ItemStatus) => Promise<void>;
   setDraggedId: (id: number | null) => void;
   dismissError: () => void;
@@ -160,6 +161,40 @@ export const useItemStore = create<ItemState>((set, get) => ({
   dismissPanel: () => {
     panelSession += 1;
     set({ panel: null, panelHistory: [] });
+  },
+
+  changeType: async (type) => {
+    const panel = get().panel;
+    if (!panel || get().saving) return false;
+    if (panel.kind === 'create') {
+      get().updatePanel({ type });
+      return true;
+    }
+    const session = panelSession;
+    set({ saving: true, loadError: null });
+    try {
+      const saved = await invoke<Item>('update_item', {
+        id: panel.item.id,
+        input: { ...itemToInput(panel.item), type },
+      });
+      set((state) => ({
+        items: [
+          ...state.items.filter((item) => item.id !== saved.id),
+          ...(state.activeType === saved.type ? [saved] : []),
+        ].sort(byCreation),
+        allItems: state.allItems.map((item) => item.id === saved.id ? saved : item),
+        completedItems: state.completedItems.map((item) => item.id === saved.id ? saved : item),
+        panel: session === panelSession && state.panel?.kind === 'edit' && state.panel.item.id === saved.id
+          ? { ...state.panel, item: saved, input: { ...state.panel.input, type: saved.type } }
+          : state.panel,
+      }));
+      return true;
+    } catch (error) {
+      set({ loadError: `Could not save item: ${errorText(error)}` });
+      return false;
+    } finally {
+      set({ saving: false });
+    }
   },
 
   savePanel: async () => {

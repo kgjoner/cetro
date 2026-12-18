@@ -21,6 +21,7 @@ import PriorityMark from './PriorityMark';
 import ItemBreadcrumb from './ItemBreadcrumb';
 import ItemRelations from './ItemRelations';
 import ErrorBoundary from './base/ErrorBoundary';
+import ItemTypeMenu from './ItemTypeMenu';
 
 export default function ItemPanel() {
   const { t, language } = useI18n();
@@ -96,12 +97,17 @@ export default function ItemPanel() {
         <div className="min-h-0 flex-1 overflow-auto px-8 py-7 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
           <div className="mb-4">
             <ItemBreadcrumb input={input} itemId={item?.id} />
-            <TitleInput
-              id={titleId}
-              value={input.title}
-              onChange={(value) => update({ title: value })}
-              placeholder={t('Item title')}
-            />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <TitleInput
+                  id={titleId}
+                  value={input.title}
+                  onChange={(value) => update({ title: value })}
+                  placeholder={t('Item title')}
+                />
+              </div>
+              <ItemTypeMenu />
+            </div>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_14rem] items-start gap-7 max-[56.25rem]:grid-cols-[minmax(0,1fr)_12.8rem] max-[40.625rem]:grid-cols-1">
             <div className="min-w-0">

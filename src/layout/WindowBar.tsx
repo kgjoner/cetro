@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { MinimizeIcon, RestoreIcon, MaximizeIcon, CloseIcon } from '../assets/Icons';
 import { monitorFromPoint } from '@tauri-apps/api/window';
@@ -9,6 +10,7 @@ export default function WindowBar() {
   const [isMaximized, setIsMaximized] = useState(true);
 
   useEffect(() => {
+    if (!isTauri()) return;
     const appWindow = getCurrentWindow();
 
     let active = true;
@@ -56,6 +58,8 @@ export default function WindowBar() {
       unlisteners.forEach((dispose) => dispose());
     };
   }, []);
+
+  if (!isTauri()) return null;
 
   return (
     <header
