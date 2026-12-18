@@ -17,7 +17,9 @@ export default function Sidebar() {
           <BrandIcon className="h-10 w-10" />
         </span>
         <div>
-          <div className="font-cetro text-[1.25rem]/[100%] uppercase first-letter:text-[1.1em] tracking-tight ">Cetro</div>
+          <div className="font-cetro text-[1.25rem]/[100%] uppercase first-letter:text-[1.1em] tracking-tight ">
+            Cetro
+          </div>
           <div className="text-caption text-muted">{t('Rule your life')}</div>
         </div>
       </div>
@@ -45,6 +47,7 @@ export default function Sidebar() {
           },
         ].map(({ to, icon, label }) => (
           <NavLink
+            key={to}
             to={to}
             end
             className={({ isActive }) =>
@@ -58,10 +61,6 @@ export default function Sidebar() {
       </nav>
 
       <div className="mt-auto">
-        <div className="flex items-center gap-2 px-2 py-3 text-label text-muted max-[56.25rem]:hidden">
-          <span className="inline-block size-2 rounded-full bg-success" />
-          {t('Stored on this device')}
-        </div>
         <div className="flex items-center gap-2 border-t border-border px-2 pt-3 text-label max-[56.25rem]:justify-center">
           <span className="grid size-7 place-items-center rounded-full bg-[#d9e6dc] text-caption text-focus">
             E

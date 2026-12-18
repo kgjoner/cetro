@@ -8,11 +8,18 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import CompletedPage from './pages/CompletedPage';
 import SettingsPage from './pages/SettingsPage';
 import { useEffect } from 'react';
+import { useStorageStore } from './stores/storage';
 
 function App() {
   const panelOpen = useItemStore((state) => state.panel !== null);
   const loadRetentionPeriod = useItemStore((state) => state.loadRetentionPeriod);
+  const refreshStorage = useStorageStore((state) => state.refresh);
   useEffect(() => { void loadRetentionPeriod(); }, [loadRetentionPeriod]);
+  useEffect(() => {
+    void refreshStorage();
+    const timer = window.setInterval(() => void refreshStorage(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [refreshStorage]);
 
   return (
     <div className="flex h-screen min-h-0 flex-col">
