@@ -19,6 +19,8 @@ import SelectField from './base/SelectField';
 import { useI18n, translate } from '../i18n';
 import PriorityMark from './PriorityMark';
 import ItemTypeIcon from './ItemTypeIcon';
+import ItemRelations from './ItemRelations';
+import ErrorBoundary from './base/ErrorBoundary';
 
 export default function ItemPanel() {
   const { t, language } = useI18n();
@@ -26,6 +28,8 @@ export default function ItemPanel() {
   const saving = useItemStore((state) => state.saving);
   const updatePanel = useItemStore((state) => state.updatePanel);
   const savePanel = useItemStore((state) => state.savePanel);
+  const panelHistory = useItemStore((state) => state.panelHistory);
+  const backPanel = useItemStore((state) => state.backPanel);
 
   const panelRef = useRef<HTMLElement>(null);
   const isNew = panel?.kind === 'create';
@@ -63,6 +67,7 @@ export default function ItemPanel() {
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface-low px-6 max-[40.625rem]:px-4">
           <div className="flex items-center gap-2 text-label text-muted [&_svg]:size-3">
+            {panelHistory.length > 0 && <button type="button" onClick={backPanel} className="mr-1 rounded px-2 py-1 text-label text-action hover:bg-surface" aria-label={t('Back to previous item')}>← {t('Back')}</button>}
             <span>
               {isNew ? t('New item') : `${t(item?.type ?? '')} ${t('item')}`}
             </span>
@@ -101,6 +106,9 @@ export default function ItemPanel() {
               <MarkdownInput
                 onChange={(value) => update({ description: value })}
               />
+              <ErrorBoundary fallback={<div>{t('Failed to load item relations.')}</div>}>
+                <ItemRelations item={item} />
+              </ErrorBoundary>
             </div>
             <div className="min-w-0 border-l border-border px-3 py-3 max-[40.625rem]:border-l-0 max-[40.625rem]:px-0">
               <SelectField
@@ -233,6 +241,10 @@ export default function ItemPanel() {
 
 function requestClosePanel() {
   const { panel, dismissPanel } = useItemStore.getState();
+  if (panel?.kind === 'create') {
+    dismissPanel();
+    return;
+  }
   if (
     panel &&
     isDirty(panel) &&

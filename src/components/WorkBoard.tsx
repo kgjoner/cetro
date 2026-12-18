@@ -1,5 +1,5 @@
 import { BOARD_STATUSES, type Item, type ItemStatus } from '../models/item';
-import { BoardIcon, CloseIcon, MoreIcon, PlusIcon } from '../assets/Icons';
+import { BoardIcon, CloseIcon, PlusIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
 import { useEffect } from 'react';
 

@@ -23,6 +23,7 @@ export type Item = {
   status: ItemStatus;
   priority: ItemPriority | null;
   color: string | null;
+  parentId: number | null;
   description: string;
   startDate: string | null;
   dueDate: string | null;
@@ -40,6 +41,7 @@ export const EMPTY_ITEM = (type: ItemType): ItemInput => ({
   status: "Backlog",
   priority: null,
   color: null,
+  parentId: null,
   description: "",
   startDate: null,
   dueDate: null,

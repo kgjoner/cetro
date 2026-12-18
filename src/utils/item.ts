@@ -19,6 +19,16 @@ export function byPriority(a: Item, b: Item) {
 }
 
 export function isDirty(panel: PanelState) {
-  if (panel.kind === "create") return JSON.stringify(panel.input) !== JSON.stringify(EMPTY_ITEM(panel.input.type));
-  return JSON.stringify(panel.input) !== JSON.stringify(itemToInput(panel.item));
+  if (panel.kind === "create") {
+    const initialInput = { ...EMPTY_ITEM(panel.input.type), parentId: panel.input.parentId };
+    return !inputsEqual(panel.input, initialInput);
+  }
+  return !inputsEqual(panel.input, itemToInput(panel.item));
+}
+
+export function inputsEqual(a: ItemInput, b: ItemInput) {
+  return a.type === b.type && a.title === b.title && a.status === b.status &&
+    a.priority === b.priority && a.color === b.color && a.parentId === b.parentId &&
+    a.description === b.description && a.startDate === b.startDate &&
+    a.dueDate === b.dueDate && a.targetDate === b.targetDate;
 }

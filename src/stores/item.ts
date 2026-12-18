@@ -8,7 +8,7 @@ import {
   type ItemType,
 } from '../models/item';
 import { ITEM_TYPES } from '../models/item';
-import { byCreation, itemToInput } from '../utils/item';
+import { byCreation, inputsEqual, itemToInput } from '../utils/item';
 import type { PanelState } from '../models/ui-types';
 import { errorText } from '../utils/formatters';
 
@@ -17,19 +17,23 @@ type ItemState = {
   retentionPeriod: string;
   activeType: ItemType;
   items: Item[];
+  allItems: Item[];
   itemsType: ItemType | null;
   loading: boolean;
   loadError: string | null;
   draggedId: number | null;
   panel: PanelState | null;
+  panelHistory: PanelState[];
   saving: boolean;
   setActiveType: (type: ItemType) => void;
   loadItems: (type: ItemType) => Promise<void>;
+  loadAllItems: () => Promise<void>;
   loadCompletedItems: () => Promise<void>;
   loadRetentionPeriod: () => Promise<void>;
   setRetentionPeriod: (period: string) => Promise<void>;
-  openCreate: () => void;
+  openCreate: (parentId?: number | null) => void;
   openItem: (id: number) => void;
+  backPanel: () => void;
   updatePanel: (patch: Partial<ItemInput>) => void;
   dismissPanel: () => void;
   savePanel: () => Promise<void>;
@@ -46,11 +50,13 @@ export const useItemStore = create<ItemState>((set, get) => ({
   retentionPeriod: 'week',
   activeType: 'Task',
   items: [],
+  allItems: [],
   itemsType: null,
   loading: true,
   loadError: null,
   draggedId: null,
   panel: null,
+  panelHistory: [],
   saving: false,
 
   setActiveType: (type) =>
@@ -103,17 +109,40 @@ export const useItemStore = create<ItemState>((set, get) => ({
     }
   },
 
-  openCreate: () => {
+  loadAllItems: async () => {
+    try {
+      const results = await Promise.all(ITEM_TYPES.map((itemType) =>
+        invoke<Item[]>('list_items', { itemType }),
+      ));
+      set({ allItems: results.flat() });
+    } catch (error) {
+      set({ loadError: errorText(error) });
+    }
+  },
+
+  openCreate: (parentId = null) => {
     panelSession += 1;
-    set({ panel: { kind: 'create', input: EMPTY_ITEM(get().activeType) } });
+    const current = get().panel;
+    const parent = parentId === null ? undefined : get().allItems.find((item) => item.id === parentId);
+    const childType = parent ? ITEM_TYPES[ITEM_TYPES.indexOf(parent.type) + 1] : undefined;
+    set((state) => ({ panelHistory: parentId !== null && current ? [...state.panelHistory, current] : [], panel: { kind: 'create', input: { ...EMPTY_ITEM(childType ?? get().activeType), parentId } } }));
   },
 
   openItem: (id) => {
-    const item = get().items.find((candidate) => candidate.id === id)
+    const item = get().allItems.find((candidate) => candidate.id === id)
+      ?? get().items.find((candidate) => candidate.id === id)
       ?? get().completedItems.find((candidate) => candidate.id === id);
     if (!item) return;
     panelSession += 1;
-    set({ panel: { kind: 'edit', item, input: itemToInput(item) } });
+    const current = get().panel;
+    set((state) => ({ panelHistory: current ? [...state.panelHistory, current] : [], panel: { kind: 'edit', item, input: itemToInput(item) } }));
+  },
+
+  backPanel: () => {
+    const history = get().panelHistory;
+    if (!history.length) return;
+    panelSession += 1;
+    set({ panel: history[history.length - 1], panelHistory: history.slice(0, -1) });
   },
 
   updatePanel: (patch) =>
@@ -130,7 +159,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
   dismissPanel: () => {
     panelSession += 1;
-    set({ panel: null });
+    set({ panel: null, panelHistory: [] });
   },
 
   savePanel: async () => {
@@ -139,7 +168,18 @@ export const useItemStore = create<ItemState>((set, get) => ({
     const title = snapshot.input.title.trim();
     if (!title) return;
     const session = panelSession;
-    const submittedInput = { ...snapshot.input, title };
+    const submittedInput: ItemInput = {
+      type: String(snapshot.input.type) as ItemType,
+      title: String(title),
+      status: String(snapshot.input.status) as ItemStatus,
+      priority: snapshot.input.priority == null ? null : String(snapshot.input.priority) as ItemInput['priority'],
+      color: snapshot.input.color == null ? null : String(snapshot.input.color),
+      parentId: snapshot.input.parentId == null ? null : Number(snapshot.input.parentId),
+      description: String(snapshot.input.description),
+      startDate: snapshot.input.startDate == null ? null : String(snapshot.input.startDate),
+      dueDate: snapshot.input.dueDate == null ? null : String(snapshot.input.dueDate),
+      targetDate: snapshot.input.targetDate == null ? null : String(snapshot.input.targetDate),
+    };
     set({ saving: true, loadError: null });
     try {
       const saved =
@@ -158,6 +198,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
           ).sort(byCreation),
         }));
       }
+      set((state) => ({ allItems: [...state.allItems.filter((candidate) => candidate.id !== saved.id), saved] }));
       set((state) => ({
         completedItems: snapshot.kind === 'edit' && (saved.status === 'Done' || saved.status === 'Canceled')
           ? [...state.completedItems.filter((item) => item.id !== saved.id), saved]
@@ -168,8 +209,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
         set((state) => {
           const current = state.panel;
           if (!current) return state;
-          const editedDuringSave =
-            JSON.stringify(current.input) !== JSON.stringify(snapshot.input);
+          const editedDuringSave = !inputsEqual(current.input, snapshot.input);
           return {
             panel: {
               kind: 'edit',
@@ -193,6 +233,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
       items: state.items.map((item) =>
         item.id === id ? { ...item, status } : item,
       ),
+      allItems: state.allItems.map((item) => item.id === id ? { ...item, status } : item),
       panel:
         state.panel?.kind === 'edit' && state.panel.item.id === id
           ? {
@@ -214,6 +255,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
         items: state.items
           .map((item) => (item.id === id ? updated : item))
           .sort(byCreation),
+        allItems: state.allItems.map((item) => item.id === id ? updated : item),
         panel:
           state.panel?.kind === 'edit' && state.panel.item.id === id
             ? {
@@ -232,6 +274,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
         items: state.items.map((item) =>
           item.id === id && item.status === status ? original : item,
         ),
+        allItems: state.allItems.map((item) => item.id === id ? original : item),
         panel:
           state.panel?.kind === 'edit' && state.panel.item.id === id
             ? {

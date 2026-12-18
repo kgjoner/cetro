@@ -1,0 +1,43 @@
+import { useI18n } from '../i18n';
+import type { Item } from '../models/item';
+import ItemTypeIcon from './ItemTypeIcon';
+import PriorityMark from './PriorityMark';
+
+export default function ItemRow({
+  item,
+  openItem,
+}: {
+  item: Item;
+  openItem: (id: number) => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => openItem(item.id)}
+        className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface-low"
+      >
+        <ItemTypeIcon
+          type={item.type}
+          className="size-4 shrink-0"
+          style={{ color: item.color ?? undefined }}
+        />
+        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        <span className="shrink-0 text-caption text-muted">
+          {t(item.status)}
+        </span>
+        {item.priority && (
+          <span
+            className="inline-flex items-center h-[1.5rem]"
+            aria-label={`${t('Priority')}: ${t(item.priority)}`}
+            title={`${t('Priority')}: ${t(item.priority)}`}
+          >
+            <PriorityMark priority={item.priority} />
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
