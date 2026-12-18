@@ -57,7 +57,7 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Rule your life': 'Governe sua vida',
     'PERSONAL WORKSPACE': 'ÁREA DE TRABALHO',
     'Work board': 'Quadro',
-    'Completed items': 'Itens concluídos',
+    'Archive': 'Arquivo',
     Settings: 'Configurações',
     Personal: 'Pessoal',
     Workspace: 'Área de trabalho',
@@ -171,8 +171,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
       'Ajuste o funcionamento do seu quadro de trabalho.',
     'Keep done items on the work board':
       'Manter itens concluídos no quadro de trabalho',
-    'Done items are removed from the board after this period. You can still find them in Completed items.':
-      'Os itens concluídos são removidos do quadro após este período. Você ainda pode encontrá-los em Itens concluídos.',
+    'Done items are removed from the board after this period. You can still find them in Archive.':
+      'Os itens concluídos são removidos do quadro após este período. Você ainda pode encontrá-los em Arquivo.',
     'Keep for': 'Manter por',
     'Keep done items on the work board for':
       'Manter itens concluídos no quadro de trabalho por',
@@ -235,7 +235,7 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Rule your life': 'Gobierna tu vida',
     'PERSONAL WORKSPACE': 'ESPACIO DE TRABAJO PERSONAL',
     'Work board': 'Tablero de trabajo',
-    'Completed items': 'Elementos completados',
+    'Archive': 'Archivo',
     Settings: 'Configuración',
     Personal: 'Personal',
     Workspace: 'Espacio de trabajo',
@@ -349,8 +349,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
       'Ajusta el funcionamiento de tu tablero de trabajo.',
     'Keep done items on the work board':
       'Mantener elementos completados en el tablero',
-    'Done items are removed from the board after this period. You can still find them in Completed items.':
-      'Los elementos completados se quitan del tablero después de este período. Aún puedes encontrarlos en Elementos completados.',
+    'Done items are removed from the board after this period. You can still find them in Archive.':
+      'Los elementos completados se quitan del tablero después de este período. Aún puedes encontrarlos en Archivo.',
     'Keep for': 'Mantener durante',
     'Keep done items on the work board for':
       'Mantener elementos completados en el tablero durante',

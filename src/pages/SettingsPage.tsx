@@ -69,7 +69,7 @@ export default function SettingsPage() {
               </h3>
               <p className="mt-2 max-w-[27rem] text-label text-muted">
                 {t(
-                  'Done items are removed from the board after this period. You can still find them in Completed items.',
+                  'Done items are removed from the board after this period. You can still find them in Archive.',
                 )}
               </p>
             </div>

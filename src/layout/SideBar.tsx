@@ -1,4 +1,10 @@
-import { BrandIcon, BoardIcon, MoreIcon } from '../assets/Icons';
+import {
+  BrandIcon,
+  BoardIcon,
+  MoreIcon,
+  ArchiveIcon,
+  CogIcon,
+} from '../assets/Icons';
 import { NavLink } from 'react-router-dom';
 import { useI18n } from '../i18n';
 
@@ -36,13 +42,13 @@ export default function Sidebar() {
             label: t('Work board'),
           },
           {
-            to: '/completed',
-            icon: <span aria-hidden="true">✓</span>,
-            label: t('Completed items'),
+            to: '/archive',
+            icon: <ArchiveIcon />,
+            label: t('Archive'),
           },
           {
             to: '/settings',
-            icon: <span aria-hidden="true">⚙</span>,
+            icon: <CogIcon />,
             label: t('Settings'),
           },
         ].map(({ to, icon, label }) => (

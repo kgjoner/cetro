@@ -5,7 +5,7 @@ import SelectField from '../components/base/SelectField';
 import CompletedItemsList from './CompletedItemsList';
 import { useI18n } from '../i18n';
 
-export default function CompletedPage() {
+export default function ArchivePage() {
   const { t } = useI18n();
   const items = useItemStore((state) => state.completedItems);
   const loading = useItemStore((state) => state.loading);
@@ -35,7 +35,7 @@ export default function CompletedPage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col px-8 py-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4">
       <PageHeading
-        title={t('Completed items')}
+        title={t('Archive')}
         description={t('Review finished and canceled work.')}
       />
       <div className="mb-6 flex items-end gap-3 max-[40.625rem]:flex-col max-[40.625rem]:items-stretch">
