@@ -2,6 +2,7 @@ import {
   Children,
   isValidElement,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -61,6 +62,37 @@ export default function SelectField({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(Math.max(0, options.findIndex((option) => option.value === selectedValue)));
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !listRef.current || !buttonRef.current) return;
+    const list = listRef.current;
+    const button = buttonRef.current;
+    list.showPopover();
+
+    const position = () => {
+      const rect = button.getBoundingClientRect();
+      const gap = 4;
+      const viewportPadding = 8;
+      const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2);
+      const below = window.innerHeight - rect.bottom - gap - viewportPadding;
+      const above = rect.top - gap - viewportPadding;
+      const openAbove = below < Math.min(list.scrollHeight, 240) && above > below;
+      const available = Math.max(0, openAbove ? above : below);
+      list.style.width = `${width}px`;
+      list.style.maxHeight = `min(15rem, ${available}px)`;
+      list.style.left = `${Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - width - viewportPadding))}px`;
+      list.style.top = `${openAbove ? rect.top - gap - list.getBoundingClientRect().height : rect.bottom + gap}px`;
+    };
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+      if (list.matches(':popover-open')) list.hidePopover();
+    };
+  }, [open]);
 
   const choose = (index: number) => {
     const option = options[index];
@@ -131,7 +163,14 @@ export default function SelectField({
       </button>
       {name && <input type="hidden" name={name} value={selectedValue} />}
       {open && (
-        <ul id={listId} role="listbox" aria-label={props['aria-label'] as string | undefined} className="absolute left-0 top-full z-50 mt-1 max-h-60 min-w-full overflow-auto rounded-md border border-border bg-surface-sunken shadow-lg">
+        <ul
+          ref={listRef}
+          id={listId}
+          popover="manual"
+          role="listbox"
+          aria-label={props['aria-label'] as string | undefined}
+          className="fixed inset-auto m-0 overflow-auto rounded-md border border-border bg-surface-sunken p-0 text-font shadow-lg"
+        >
           {options.map((option, index) => (
             <li
               id={`${listId}-${index}`}
