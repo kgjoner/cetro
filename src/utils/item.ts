@@ -1,5 +1,29 @@
-import { EMPTY_ITEM, type Item, type ItemInput } from "../models/item";
+import { EMPTY_ITEM, type Item, type ItemInput, type ItemType } from "../models/item";
 import type { PanelState } from "../models/ui-types";
+
+export const typeRank: Record<ItemType, number> = {
+  Goal: 0,
+  Area: 1,
+  Project: 2,
+  Initiative: 3,
+  Task: 4,
+};
+export const statusRank: Record<Item['status'], number> = {
+  Validation: 0,
+  'Waiting validation': 1,
+  Execution: 2,
+  'Waiting execution': 3,
+  Backlog: 4,
+  Done: 5,
+  Canceled: 6,
+};
+export const priorityRank: Record<NonNullable<Item['priority']>, number> = {
+  highest: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  lowest: 4,
+};
 
 export function itemToInput(item: Item): ItemInput {
   const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = item;
@@ -9,8 +33,6 @@ export function itemToInput(item: Item): ItemInput {
 export function byCreation(a: Item, b: Item) {
   return a.createdAt.localeCompare(b.createdAt) || a.id - b.id;
 }
-
-const priorityRank = { highest: 0, high: 1, medium: 2, low: 3, lowest: 4 } as const;
 
 export function byPriority(a: Item, b: Item) {
   const aRank = a.priority === null ? 5 : priorityRank[a.priority];
@@ -31,4 +53,15 @@ export function inputsEqual(a: ItemInput, b: ItemInput) {
     a.priority === b.priority && a.color === b.color && a.parentId === b.parentId &&
     a.description === b.description && a.startDate === b.startDate &&
     a.dueDate === b.dueDate && a.targetDate === b.targetDate;
+}
+
+export function hasAncestor(item: Item, ancestorId: number, itemsById: ReadonlyMap<number, Item>): boolean {
+  const visited = new Set<number>([item.id]);
+  let parentId = item.parentId;
+  while (parentId !== null && !visited.has(parentId)) {
+    if (parentId === ancestorId) return true;
+    visited.add(parentId);
+    parentId = itemsById.get(parentId)?.parentId ?? null;
+  }
+  return false;
 }

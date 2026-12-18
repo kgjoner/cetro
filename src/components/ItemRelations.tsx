@@ -1,33 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Item, ItemType } from '../models/item';
+import type { Item} from '../models/item';
 import { useItemStore } from '../stores/item';
 import { useI18n } from '../i18n';
-import ItemTypeIcon from './ItemTypeIcon';
+import { priorityRank, statusRank, typeRank } from '../utils/item';
+import ItemSearchSelect from './ItemSearchSelect';
 import ItemRow from './ItemRow';
 
-const typeRank: Record<ItemType, number> = {
-  Goal: 0,
-  Area: 1,
-  Project: 2,
-  Initiative: 3,
-  Task: 4,
-};
-const statusRank: Record<Item['status'], number> = {
-  Validation: 0,
-  'Waiting validation': 1,
-  Execution: 2,
-  'Waiting execution': 3,
-  Backlog: 4,
-  Done: 5,
-  Canceled: 6,
-};
-const priorityRank: Record<NonNullable<Item['priority']>, number> = {
-  highest: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-  lowest: 4,
-};
 const compareChildren = (a: Item, b: Item) =>
   statusRank[a.status] - statusRank[b.status] ||
   (a.priority ? priorityRank[a.priority] : 5) -
@@ -43,12 +21,9 @@ export default function ItemRelations({ item }: { item: Item | null }) {
   const openCreate = useItemStore((state) => state.openCreate);
   const panel = useItemStore((state) => state.panel);
   const input = panel?.input;
-  const [query, setQuery] = useState('');
-  const [selectorOpen, setSelectorOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [modalQuery, setModalQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(20);
-  const selectorRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -77,11 +52,6 @@ export default function ItemRelations({ item }: { item: Item | null }) {
         typeRank[candidate.type] < typeRank[input?.type ?? 'Task'],
     );
   }, [allItems, currentId, input?.type]);
-  const parentMatches = candidates
-    .filter((candidate) =>
-      candidate.title.toLowerCase().includes(query.toLowerCase()),
-    )
-    .slice(0, 8);
   const children = allItems
     .filter((candidate) => candidate.parentId === currentId)
     .sort(compareChildren);
@@ -105,17 +75,6 @@ export default function ItemRelations({ item }: { item: Item | null }) {
     return () => observer.disconnect();
   }, [showAll, matchingChildren.length]);
 
-  useEffect(() => {
-    const close = (event: MouseEvent) => {
-      if (
-        selectorRef.current &&
-        !selectorRef.current.contains(event.target as Node)
-      )
-        setSelectorOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, []);
   if (!input) return null;
   const selectable = typeRank[input.type] > 0;
 
@@ -126,86 +85,15 @@ export default function ItemRelations({ item }: { item: Item | null }) {
     >
       <h2 className="mb-3 text-label font-semibold">{t('Parent')}</h2>
       {selectable ? (
-        <div className="relative max-w-2xl" ref={selectorRef}>
-          {parent ? (
-            <div className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3">
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-action"
-                onClick={() => openItem(parent.id)}
-              >
-                <ItemTypeIcon
-                  type={parent.type}
-                  className="size-4 shrink-0"
-                  style={{ color: parent.color ?? undefined }}
-                />
-                <span className="truncate">{parent.title}</span>
-                <span className="shrink-0 text-caption text-muted">
-                  {t(parent.type)}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="text-caption text-muted hover:text-action"
-                onClick={() => {
-                  updatePanel({ parentId: null });
-                  setQuery('');
-                }}
-                aria-label={t('Remove parent')}
-              >
-                ×
-              </button>
-            </div>
-          ) : (
-            <input
-              aria-label={t('Search parent items')}
-              value={query}
-              onFocus={() => setSelectorOpen(true)}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setSelectorOpen(true);
-              }}
-              placeholder={t('Search parent items…')}
-              className="min-h-11 w-full rounded-md border border-border bg-surface-sunken px-3 outline-none focus:border-action"
-            />
-          )}
-          {selectorOpen && !parent && (
-            <ul
-              role="listbox"
-              className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-surface-sunken p-1 shadow-lg"
-            >
-              {parentMatches.map((candidate) => (
-                <li key={candidate.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    className="flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-surface-low"
-                    onClick={() => {
-                      updatePanel({ parentId: candidate.id });
-                      setSelectorOpen(false);
-                      setQuery('');
-                    }}
-                  >
-                    <ItemTypeIcon
-                      type={candidate.type}
-                      className="size-4 shrink-0"
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                      {candidate.title}
-                    </span>
-                    <span className="text-caption text-muted">
-                      {t(candidate.type)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {!parentMatches.length && (
-                <li className="px-3 py-2 text-caption text-muted">
-                  {t('No matching parent items')}
-                </li>
-              )}
-            </ul>
-          )}
+        <div className="max-w-2xl">
+          <ItemSearchSelect
+            items={candidates}
+            selected={parent}
+            onSelect={(parentId) => updatePanel({ parentId })}
+            onOpen={openItem}
+            label={t('Search parent items')}
+            placeholder={t('Search parent items…')}
+          />
         </div>
       ) : (
         <p className="text-caption text-muted">

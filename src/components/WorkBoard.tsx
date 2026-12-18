@@ -1,14 +1,14 @@
 import { BOARD_STATUSES, type Item, type ItemStatus } from '../models/item';
 import { BoardIcon, CloseIcon, PlusIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import ItemCard from './ItemCard';
 import WorkBoardHeader from './WorkBoardHeader';
 import WorkBoardToolBar from './WorkBoardToolBar';
 import BaseButton from './base/BaseButton';
 import { useI18n, translateError } from '../i18n';
-import { byPriority } from '../utils/item';
+import { byPriority, hasAncestor } from '../utils/item';
 import WorkBoardColumn from './WorkBoardColumn';
 
 function subtractMonths(date: Date, count: number) {
@@ -27,6 +27,9 @@ export default function WorkBoard() {
   const { t } = useI18n();
   const activeType = useItemStore((state) => state.activeType);
   const items = useItemStore((state) => state.items);
+  const allItems = useItemStore((state) => state.allItems);
+  const loadAllItems = useItemStore((state) => state.loadAllItems);
+  const [parentId, setParentId] = useState<number | null>(null);
   const retentionPeriod = useItemStore((state) => state.retentionPeriod);
   const itemsType = useItemStore((state) => state.itemsType);
   const loading = useItemStore((state) => state.loading);
@@ -43,6 +46,11 @@ export default function WorkBoard() {
     void loadItems(activeType);
   }, [activeType, loadItems]);
 
+  useEffect(() => {
+    void loadAllItems();
+  }, [loadAllItems]);
+
+  const itemsById = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const visibleItems = itemsType === activeType ? items : [];
   const doneCutoffDate = new Date();
   if (retentionPeriod === 'day')
@@ -55,6 +63,7 @@ export default function WorkBoard() {
   const doneCutoff = doneCutoffDate.getTime();
   const boardItems = visibleItems.filter(
     (item) =>
+      (parentId === null || hasAncestor(item, parentId, itemsById)) &&
       item.status !== 'Canceled' &&
       (item.status !== 'Done' ||
         (item.completedAt !== null &&
@@ -72,7 +81,7 @@ export default function WorkBoard() {
     <div className="flex min-w-0 flex-1 flex-col px-8 pb-10 pt-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
       <WorkBoardHeader />
 
-      <WorkBoardToolBar itemsCount={boardItems.length} />
+      <WorkBoardToolBar itemsCount={boardItems.length} parentId={parentId} onParentChange={setParentId} />
 
       {loadError && (
         <div
@@ -141,18 +150,18 @@ export default function WorkBoard() {
               <BoardIcon />
             </span>
             <strong className="text-body">
-              {t('No {type} items yet', { type: t(activeType).toLowerCase() })}
+              {parentId !== null ? t('No items match this parent') : t('No {type} items yet', { type: t(activeType).toLowerCase() })}
             </strong>
             <span className="text-label text-muted">
-              {t('Create an item to start organizing this level.')}
+              {parentId !== null ? t('Choose another parent or clear the filter.') : t('Create an item to start organizing this level.')}
             </span>
             <BaseButton
               type="button"
               variant="secondary"
-              onClick={() => openCreate()}
+              onClick={() => parentId !== null ? setParentId(null) : openCreate()}
             >
-              <PlusIcon />
-              {t('New item')}
+              {parentId === null && <PlusIcon />}
+              {t(parentId !== null ? 'Clear' : 'New item')}
             </BaseButton>
           </div>
         )}
