@@ -1,5 +1,10 @@
 export const BrandIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 694" fill="none" {...props}>
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 556 694"
+    fill="none"
+    {...props}
+  >
     <g fill="currentColor" clipPath="url(#cetro-logo_svg__a)">
       <path d="M278 0c92 0 166 69 166 153 0 67-48 105-121 117-12 2-19-4-15-13 9-20 20-32 40-43 21-12 32-33 32-60 0-54-44-92-102-92s-102 38-102 92c0 27 11 48 32 60 20 11 31 23 40 43 4 9-3 15-15 13-73-12-121-50-121-117C112 69 186 0 278 0M544 276c-79 6-154 20-233 22-10 0-16 6-16 16v366c0 8 3 14 9 14 4 0 8-3 11-8l72-97c8-11 8-18 3-29-26-57-42-127-47-183-1-13 4-19 16-19 49 1 102 6 148 14 11 2 17-2 21-11l26-67c1-3 2-6 2-8 0-6-5-10-12-10M12 276c79 6 154 20 233 22 10 0 16 6 16 16v366c0 8-3 14-9 14-4 0-8-3-11-8l-72-97c-8-11-8-18-3-29 26-57 42-127 47-183 1-13-4-19-16-19-49 1-102 6-148 14-11 2-17-2-21-11L2 294c-1-3-2-6-2-8 0-6 5-10 12-10" />
     </g>
@@ -49,6 +54,26 @@ export function ChevronDownIcon() {
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+export function HistoryIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="1em"
+      height="1em"
+      viewBox="0 0 24 24"
+    >
+      <path d="M0 0h24v24H0z" fill="none" />
+      <path
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        d="M4.266 16.06a8.92 8.92 0 0 0 3.915 3.978a8.7 8.7 0 0 0 5.471.832a8.8 8.8 0 0 0 4.887-2.64a9.07 9.07 0 0 0 2.388-5.079a9.14 9.14 0 0 0-1.044-5.53a8.9 8.9 0 0 0-4.069-3.815a8.7 8.7 0 0 0-5.5-.608c-1.85.401-3.366 1.313-4.62 2.755c-.151.16-.735.806-1.22 1.781M7.5 8l-3.609.72L3 5m9 4v4l3 2"
       />
     </svg>
   );
