@@ -10,7 +10,6 @@ concurrency:
 
 permissions:
   contents: write
-  packages: write
 
 jobs:
   test:
@@ -111,41 +110,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          registry-url: https://npm.pkg.github.com
       - uses: actions/download-artifact@v4
         with:
           name: linux
-          path: desktop-package/installers/linux
+          path: installers/linux
       - uses: actions/download-artifact@v4
         with:
           name: windows
-          path: desktop-package/installers/windows
+          path: installers/windows
       - uses: actions/download-artifact@v4
         with:
           name: macos
-          path: desktop-package/installers/macos
+          path: installers/macos
       - uses: actions/download-artifact@v4
         with:
           name: release-notes
           path: release-notes
-      - name: Prepare package
-        env:
-          RELEASE_VERSION: ${{ needs.version.outputs.version }}
-          REPOSITORY: ${{ github.repository }}
-        run: node scripts/prepare-desktop-package.mjs
-      - name: Publish package
-        working-directory: desktop-package
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if npm view "$(node -p 'require("./package.json").name')@$(node -p 'require("./package.json").version')" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
-            echo "Package version already published"
-          else
-            npm publish --registry=https://npm.pkg.github.com
-          fi
       - name: Record release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -159,3 +139,48 @@ jobs:
             fi
             gh release create "v$RELEASE_VERSION" --verify-tag --title "Cetro $RELEASE_VERSION" --notes-file release-notes/release-notes.md
           fi
+      - name: Attach installers to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p release-assets
+          for platform in linux windows macos; do
+            count=0
+            while IFS= read -r -d '' file; do
+              filename=$(basename "$file")
+              case "$filename" in
+                *aarch64*|*arm64*) arch=arm64; [ "$platform" != macos ] || arch=aarch64 ;;
+                *x64*|*x86_64*|*amd64*)
+                  case "$platform" in
+                    windows) arch=x64 ;;
+                    macos) arch=x86_64 ;;
+                    linux) arch=amd64 ;;
+                  esac ;;
+                *i686*|*x86*) arch=x86 ;;
+                *) echo "Unknown architecture: $filename"; exit 1 ;;
+              esac
+              case "$filename" in
+                *.AppImage) suffix=AppImage ;;
+                *.deb) suffix=deb ;;
+                *.dmg) suffix=dmg ;;
+                *-setup.exe) suffix=setup.exe ;;
+                *.exe) suffix=exe ;;
+                *.msi) suffix=msi ;;
+                *) echo "Unknown installer format: $filename"; exit 1 ;;
+              esac
+              destination="release-assets/Cetro-${RELEASE_VERSION}-${platform}-${arch}.${suffix}"
+              if [ -e "$destination" ]; then
+                echo "Duplicate release asset: $destination"
+                exit 1
+              fi
+              cp "$file" "$destination"
+              count=$((count + 1))
+            done < <(find "installers/$platform" -type f -print0)
+            if [ "$count" -eq 0 ]; then
+              echo "No installers found for $platform"
+              exit 1
+            fi
+          done
+          gh release upload "v$RELEASE_VERSION" release-assets/* --clobber
