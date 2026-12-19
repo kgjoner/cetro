@@ -73,11 +73,12 @@ impl FromStr for ItemType {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 enum ItemStatus {
     Backlog,
-    #[serde(rename = "Waiting execution")]
-    WaitingExecution,
+    #[serde(rename = "To Do")]
+    ToDo,
+    Refinement,
+    Active,
+    Suspended,
     Execution,
-    #[serde(rename = "Waiting validation")]
-    WaitingValidation,
     Validation,
     Done,
     Canceled,
@@ -120,9 +121,11 @@ impl ItemStatus {
     fn as_str(self) -> &'static str {
         match self {
             Self::Backlog => "Backlog",
-            Self::WaitingExecution => "Waiting execution",
+            Self::ToDo => "To Do",
+            Self::Refinement => "Refinement",
+            Self::Active => "Active",
+            Self::Suspended => "Suspended",
             Self::Execution => "Execution",
-            Self::WaitingValidation => "Waiting validation",
             Self::Validation => "Validation",
             Self::Done => "Done",
             Self::Canceled => "Canceled",
@@ -136,9 +139,11 @@ impl FromStr for ItemStatus {
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "Backlog" => Ok(Self::Backlog),
-            "Waiting execution" => Ok(Self::WaitingExecution),
+            "To Do" => Ok(Self::ToDo),
+            "Refinement" => Ok(Self::Refinement),
+            "Active" => Ok(Self::Active),
+            "Suspended" => Ok(Self::Suspended),
             "Execution" => Ok(Self::Execution),
-            "Waiting validation" => Ok(Self::WaitingValidation),
             "Validation" => Ok(Self::Validation),
             "Done" => Ok(Self::Done),
             "Canceled" => Ok(Self::Canceled),
@@ -206,7 +211,23 @@ impl From<AppError> for String {
     }
 }
 
+impl ItemStatus {
+    fn allowed_for(self, item_type: ItemType) -> bool {
+        use ItemStatus::*;
+        match self {
+            Backlog | Done | Canceled => true,
+            ToDo => item_type == ItemType::Task,
+            Refinement => item_type == ItemType::Initiative,
+            Execution | Validation => matches!(item_type, ItemType::Task | ItemType::Initiative),
+            Active | Suspended => matches!(item_type, ItemType::Goal | ItemType::Area | ItemType::Project),
+        }
+    }
+}
+
 fn validate_input(input: &ItemInput) -> Result<String, AppError> {
+    if !input.status.allowed_for(input.item_type) {
+        return Err(AppError::Invalid("Status is not valid for this item type.".into()));
+    }
     let title = input.title.trim();
     if title.is_empty() {
         return Err(AppError::Invalid("Title is required.".into()));
@@ -411,6 +432,26 @@ mod tests {
     }
 
     #[test]
+    fn validates_every_type_status_combination() {
+        use ItemStatus::*;
+        let cases = [
+            (ItemType::Task, vec![Backlog, ToDo, Execution, Validation, Done, Canceled]),
+            (ItemType::Initiative, vec![Backlog, Refinement, Execution, Validation, Done, Canceled]),
+            (ItemType::Project, vec![Backlog, Active, Suspended, Done, Canceled]),
+            (ItemType::Area, vec![Backlog, Active, Suspended, Done, Canceled]),
+            (ItemType::Goal, vec![Backlog, Active, Suspended, Done, Canceled]),
+        ];
+        for (item_type, allowed) in cases {
+            for status in [Backlog, ToDo, Refinement, Execution, Validation, Active, Suspended, Done, Canceled] {
+                let mut value = input();
+                value.item_type = item_type;
+                value.status = status;
+                assert_eq!(validate_input(&value).is_ok(), allowed.contains(&status), "{item_type:?} {status:?}");
+            }
+        }
+    }
+
+    #[test]
     fn trims_non_empty_title() {
         assert_eq!(validate_input(&input()).unwrap(), "Plan the first release");
     }
@@ -444,14 +485,8 @@ mod tests {
             serde_json::to_string(&ItemType::Initiative).unwrap(),
             "\"Initiative\""
         );
-        assert_eq!(
-            serde_json::to_string(&ItemStatus::WaitingExecution).unwrap(),
-            "\"Waiting execution\""
-        );
-        assert_eq!(
-            serde_json::to_string(&ItemStatus::WaitingValidation).unwrap(),
-            "\"Waiting validation\""
-        );
+        assert_eq!(serde_json::to_string(&ItemStatus::ToDo).unwrap(), "\"To Do\"");
+        assert_eq!(serde_json::to_string(&ItemStatus::Suspended).unwrap(), "\"Suspended\"");
     }
 
     #[test]

@@ -209,7 +209,7 @@ mod tests {
         repository
             .create_item(&later, "Second task", "2026-12-14T12:00:00Z")
             .unwrap();
-        let goal = input(ItemType::Goal, "A goal", ItemStatus::Validation);
+        let goal = input(ItemType::Goal, "A goal", ItemStatus::Active);
         repository
             .create_item(&goal, "A goal", "2026-12-14T12:00:00Z")
             .unwrap();
@@ -237,7 +237,7 @@ mod tests {
         let mut changed = input(
             ItemType::Project,
             "First release",
-            ItemStatus::WaitingValidation,
+            ItemStatus::Active,
         );
         changed.description = "Ready to validate".into();
         changed.due_date = None;
@@ -251,7 +251,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(updated.title, "First release");
-        assert_eq!(updated.status, ItemStatus::WaitingValidation);
+        assert_eq!(updated.status, ItemStatus::Active);
         assert_eq!(updated.description, "Ready to validate");
         assert_eq!(updated.due_date, None);
         assert_eq!(updated.created_at, "2026-12-13T12:00:00Z");
