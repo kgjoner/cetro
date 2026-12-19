@@ -45,10 +45,13 @@ jobs:
         with:
           node-version: 22
       - id: version
-        env:
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           version=$(node scripts/release-version.mjs)
+          if [ -z "$version" ]; then
+            echo "No release version generated. Build and publish will be skipped."
+          else
+            echo "Release version: $version"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.version.outputs.version != ''
