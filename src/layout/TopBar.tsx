@@ -1,5 +1,6 @@
 import { ChevronIcon } from '../assets/Icons';
 import { useI18n } from '../i18n';
+import StorageIndicator from './StorageIndicator';
 
 export default function TopBar() {
   const { t } = useI18n();
@@ -10,12 +11,7 @@ export default function TopBar() {
         <ChevronIcon />
         <strong className="text-font">{t('Board')}</strong>
       </div>
-      <div className="flex items-center gap-4 max-[40.625rem]:hidden">
-        <span className="flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-caption text-muted">
-          <span className="inline-block size-2 rounded-full bg-success" />
-          {t('Local')}
-        </span>
-      </div>
+      <StorageIndicator />
     </header>
   );
 }

@@ -1,14 +1,19 @@
-import { BOARD_STATUSES, type Item, type ItemStatus } from '../models/item';
+import { boardStatuses, type Item, type ItemStatus } from '../models/item';
 import { BoardIcon, CloseIcon, PlusIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
 import { useEffect, useMemo, useState } from 'react';
+import { useI18n, translateError } from '../i18n';
+import {
+  byPriority,
+  effectiveColor,
+  hasAncestor,
+  indexChildren,
+} from '../utils/item';
 
 import ItemCard from './ItemCard';
 import WorkBoardHeader from './WorkBoardHeader';
 import WorkBoardToolBar from './WorkBoardToolBar';
 import BaseButton from './base/BaseButton';
-import { useI18n, translateError } from '../i18n';
-import { byPriority, hasAncestor } from '../utils/item';
 import WorkBoardColumn from './WorkBoardColumn';
 
 function subtractMonths(date: Date, count: number) {
@@ -30,6 +35,14 @@ export default function WorkBoard() {
   const allItems = useItemStore((state) => state.allItems);
   const loadAllItems = useItemStore((state) => state.loadAllItems);
   const [parentId, setParentId] = useState<number | null>(null);
+  const [lean, setLean] = useState(
+    () => localStorage.getItem('cetro-board-lean') === 'true',
+  );
+  const toggleLean = () => {
+    const next = !lean;
+    setLean(next);
+    localStorage.setItem('cetro-board-lean', String(next));
+  };
   const retentionPeriod = useItemStore((state) => state.retentionPeriod);
   const itemsType = useItemStore((state) => state.itemsType);
   const loading = useItemStore((state) => state.loading);
@@ -50,7 +63,11 @@ export default function WorkBoard() {
     void loadAllItems();
   }, [loadAllItems]);
 
-  const itemsById = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
+  const itemsById = useMemo(
+    () => new Map(allItems.map((item) => [item.id, item])),
+    [allItems],
+  );
+  const childrenByParent = useMemo(() => indexChildren(allItems), [allItems]);
   const visibleItems = itemsType === activeType ? items : [];
   const doneCutoffDate = new Date();
   if (retentionPeriod === 'day')
@@ -71,7 +88,7 @@ export default function WorkBoard() {
   );
 
   const itemsByStatus = Object.fromEntries(
-    BOARD_STATUSES.map((status) => [
+    boardStatuses(activeType).map((status) => [
       status,
       boardItems.filter((item) => item.status === status).sort(byPriority),
     ]),
@@ -81,7 +98,13 @@ export default function WorkBoard() {
     <div className="flex min-w-0 flex-1 flex-col px-8 pb-10 pt-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4 max-[40.625rem]:py-6">
       <WorkBoardHeader />
 
-      <WorkBoardToolBar itemsCount={boardItems.length} parentId={parentId} onParentChange={setParentId} />
+      <WorkBoardToolBar
+        itemsCount={boardItems.length}
+        parentId={parentId}
+        onParentChange={setParentId}
+        lean={lean}
+        onToggleLean={toggleLean}
+      />
 
       {loadError && (
         <div
@@ -117,10 +140,10 @@ export default function WorkBoard() {
       )}
 
       <section
-        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
+        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(16rem,17rem)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
         aria-label={`${t(activeType)} ${t('status board')}`}
       >
-        {BOARD_STATUSES.map((status) => (
+        {boardStatuses(activeType).map((status) => (
           <WorkBoardColumn
             key={status}
             status={status}
@@ -132,15 +155,25 @@ export default function WorkBoard() {
               setDraggedId(null);
             }}
           >
-            {itemsByStatus[status].map((item) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                draggedId={draggedId}
-                setDraggedId={setDraggedId}
-                openItem={openItem}
-              />
-            ))}
+            {itemsByStatus[status].map((item) => {
+              const parent =
+                item.parentId === null
+                  ? undefined
+                  : itemsById.get(item.parentId);
+              return (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  draggedId={draggedId}
+                  setDraggedId={setDraggedId}
+                  openItem={openItem}
+                  parent={parent}
+                  childrenItems={childrenByParent.get(item.id)}
+                  color={effectiveColor(item, itemsById)}
+                  lean={lean}
+                />
+              );
+            })}
           </WorkBoardColumn>
         ))}
 
@@ -150,15 +183,23 @@ export default function WorkBoard() {
               <BoardIcon />
             </span>
             <strong className="text-body">
-              {parentId !== null ? t('No items match this parent') : t('No {type} items yet', { type: t(activeType).toLowerCase() })}
+              {parentId !== null
+                ? t('No items match this parent')
+                : t('No {type} items yet', {
+                    type: t(activeType).toLowerCase(),
+                  })}
             </strong>
             <span className="text-label text-muted">
-              {parentId !== null ? t('Choose another parent or clear the filter.') : t('Create an item to start organizing this level.')}
+              {parentId !== null
+                ? t('Choose another parent or clear the filter.')
+                : t('Create an item to start organizing this level.')}
             </span>
             <BaseButton
               type="button"
               variant="secondary"
-              onClick={() => parentId !== null ? setParentId(null) : openCreate()}
+              onClick={() =>
+                parentId !== null ? setParentId(null) : openCreate()
+              }
             >
               {parentId === null && <PlusIcon />}
               {t(parentId !== null ? 'Clear' : 'New item')}

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../utils/invoke';
 import {
   EMPTY_ITEM,
   type Item,
@@ -7,7 +7,7 @@ import {
   type ItemStatus,
   type ItemType,
 } from '../models/item';
-import { ITEM_TYPES } from '../models/item';
+import { ITEM_TYPES, WORKFLOWS } from '../models/item';
 import { byCreation, inputsEqual, itemToInput } from '../utils/item';
 import type { PanelState } from '../models/ui-types';
 import { errorText } from '../utils/formatters';
@@ -167,15 +167,17 @@ export const useItemStore = create<ItemState>((set, get) => ({
     const panel = get().panel;
     if (!panel || get().saving) return false;
     if (panel.kind === 'create') {
-      get().updatePanel({ type });
+      const status = WORKFLOWS[type].includes(panel.input.status) ? panel.input.status : 'Backlog';
+      get().updatePanel({ type, status });
       return true;
     }
     const session = panelSession;
+    const status = WORKFLOWS[type].includes(panel.item.status) ? panel.item.status : 'Backlog';
     set({ saving: true, loadError: null });
     try {
       const saved = await invoke<Item>('update_item', {
         id: panel.item.id,
-        input: { ...itemToInput(panel.item), type },
+        input: { ...itemToInput(panel.item), type, status },
       });
       set((state) => ({
         items: [
@@ -185,7 +187,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
         allItems: state.allItems.map((item) => item.id === saved.id ? saved : item),
         completedItems: state.completedItems.map((item) => item.id === saved.id ? saved : item),
         panel: session === panelSession && state.panel?.kind === 'edit' && state.panel.item.id === saved.id
-          ? { ...state.panel, item: saved, input: { ...state.panel.input, type: saved.type } }
+          ? { ...state.panel, item: saved, input: { ...state.panel.input, type: saved.type, status: WORKFLOWS[saved.type].includes(state.panel.input.status) ? state.panel.input.status : saved.status } }
           : state.panel,
       }));
       return true;

@@ -4,18 +4,24 @@ import PageHeading from '../components/base/PageHeading';
 import SelectField from '../components/base/SelectField';
 import CompletedItemsList from './CompletedItemsList';
 import { useI18n } from '../i18n';
+import { indexChildren } from '../utils/item';
 
-export default function CompletedPage() {
+export default function ArchivePage() {
   const { t } = useI18n();
   const items = useItemStore((state) => state.completedItems);
   const loading = useItemStore((state) => state.loading);
   const loadCompletedItems = useItemStore((state) => state.loadCompletedItems);
+  const loadAllItems = useItemStore((state) => state.loadAllItems);
+  const allItems = useItemStore((state) => state.allItems);
+  const itemsById = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
+  const childrenByParent = useMemo(() => indexChildren(allItems), [allItems]);
   const openItem = useItemStore((state) => state.openItem);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('All types');
   useEffect(() => {
     void loadCompletedItems();
-  }, [loadCompletedItems]);
+    void loadAllItems();
+  }, [loadCompletedItems, loadAllItems]);
 
   const filtered = useMemo(
     () =>
@@ -35,7 +41,7 @@ export default function CompletedPage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col px-8 py-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4">
       <PageHeading
-        title={t('Completed items')}
+        title={t('Archive')}
         description={t('Review finished and canceled work.')}
       />
       <div className="mb-6 flex items-end gap-3 max-[40.625rem]:flex-col max-[40.625rem]:items-stretch">
@@ -69,11 +75,13 @@ export default function CompletedPage() {
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-5 max-[47.5rem]:grid-cols-1">
-          <CompletedItemsList title="Done" items={done} openItem={openItem} />
+          <CompletedItemsList title="Done" items={done} openItem={openItem} itemsById={itemsById} childrenByParent={childrenByParent} />
           <CompletedItemsList
             title="Canceled"
             items={canceled}
             openItem={openItem}
+            itemsById={itemsById}
+            childrenByParent={childrenByParent}
           />
         </div>
       )}

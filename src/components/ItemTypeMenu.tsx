@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MoreIcon } from '../assets/Icons';
-import { ITEM_TYPES, type ItemType } from '../models/item';
+import { ITEM_TYPES, WORKFLOWS, type ItemType } from '../models/item';
 import { useItemStore } from '../stores/item';
 import { useI18n } from '../i18n';
 import SelectField from './base/SelectField';
@@ -121,6 +121,9 @@ export default function ItemTypeMenu() {
         >
           {allowed.map((type) => <option key={type} value={type}>{t(type)}</option>)}
         </SelectField>
+        {!WORKFLOWS[selected].includes(panel.kind === 'edit' ? panel.item.status : panel.input.status) && (
+          <p className="mt-3 text-label text-muted">{t('Changing type will reset the status to Backlog.')}</p>
+        )}
         {failed && <p role="alert" className="mt-3 text-label text-muted">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" className="rounded-md border border-border px-3 py-2" onClick={closeModal}>{t('Cancel')}</button>

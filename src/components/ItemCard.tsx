@@ -4,24 +4,35 @@ import type { Item } from '../models/item';
 import { useI18n } from '../i18n';
 import PriorityMark from './PriorityMark';
 import ItemTypeIcon from './ItemTypeIcon';
+import { ITEM_TYPES } from '../models/item';
+import { childProgress } from '../utils/item';
 
 export default function ItemCard({
   item,
   draggedId,
   setDraggedId,
   openItem,
+  parent,
+  childrenItems = [],
+  color = item.color,
+  lean = false,
 }: {
   item: Item;
   draggedId: number | null;
   setDraggedId: (id: number | null) => void;
   openItem: (id: number) => void;
+  parent?: Item;
+  childrenItems?: Item[];
+  color?: string | null;
+  lean?: boolean;
 }) {
   const { t, language } = useI18n();
+  const progress = childProgress(childrenItems);
   return (
     <article
       key={item.id}
-      className={`rounded-lg border border-border border-l-4 bg-surface p-3 transition-opacity hover:border-focus ${draggedId === item.id ? 'opacity-50' : ''}`}
-      style={item.color ? { borderLeftColor: item.color } : undefined}
+      className={`min-w-0 rounded-lg border border-border border-l-4 bg-surface p-3 transition-opacity hover:border-focus ${draggedId === item.id ? 'opacity-50' : ''}`}
+      style={color ? { borderLeftColor: color } : undefined}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
@@ -32,7 +43,7 @@ export default function ItemCard({
     >
       <button
         type="button"
-        className="flex w-full flex-col gap-3 bg-transparent text-left"
+        className="flex w-full min-w-0 flex-col gap-3 bg-transparent text-left"
         onClick={() => openItem(item.id)}
       >
         <span className="flex items-start justify-between gap-2 text-font">
@@ -41,7 +52,7 @@ export default function ItemCard({
               <ItemTypeIcon
                 type={item.type}
                 className="size-4 shrink-0"
-                style={{ color: item.color ?? undefined }}
+                style={{ color: color ?? undefined }}
               />
             </div>
             <span className="line-clamp-3 text-[1rem]/[1.4]">{item.title}</span>
@@ -56,7 +67,28 @@ export default function ItemCard({
             </span>
           )}
         </span>
-        <span className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">
+        {!lean && parent && (
+          <span className="flex w-full min-w-0 items-center gap-1.5 text-caption text-muted" title={`${t(parent.type)} · ${parent.title}`}>
+            <ItemTypeIcon type={parent.type} className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{parent.title}</span>
+          </span>
+        )}
+        {!lean && progress.size > 0 && (
+          <span className="flex flex-wrap gap-3 text-caption text-muted">
+            {ITEM_TYPES.map((type) => {
+              const group = progress.get(type);
+              return group && (
+                <span key={type} className="inline-flex items-center gap-1.5 tabular-nums"
+                  aria-label={`${t(type)}: ${group.completed}/${group.total}`}
+                  title={`${t(type)}: ${group.completed}/${group.total}`}>
+                  <ItemTypeIcon type={type} className="size-4" />
+                  {group.completed}/{group.total}
+                </span>
+              );
+            })}
+          </span>
+        )}
+        {!lean && <span className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="[&_svg]:size-4">
               <CalendarIcon />
@@ -71,7 +103,7 @@ export default function ItemCard({
             </span>
             {formatRelative(item.updatedAt, language, t)}
           </span>
-        </span>
+        </span>}
       </button>
     </article>
   );

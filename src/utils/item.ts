@@ -10,12 +10,14 @@ export const typeRank: Record<ItemType, number> = {
 };
 export const statusRank: Record<Item['status'], number> = {
   Validation: 0,
-  'Waiting validation': 1,
-  Execution: 2,
-  'Waiting execution': 3,
-  Backlog: 4,
-  Done: 5,
-  Canceled: 6,
+  Execution: 1,
+  Active: 1,
+  Suspended: 2,
+  Refinement: 2,
+  'To Do': 2,
+  Backlog: 3,
+  Done: 4,
+  Canceled: 5,
 };
 export const priorityRank: Record<NonNullable<Item['priority']>, number> = {
   highest: 0,
@@ -64,4 +66,42 @@ export function hasAncestor(item: Item, ancestorId: number, itemsById: ReadonlyM
     parentId = itemsById.get(parentId)?.parentId ?? null;
   }
   return false;
+}
+
+export function effectiveColor(item: Item, itemsById: ReadonlyMap<number, Item>): string | null {
+  const visited = new Set<number>();
+  let current: Item | undefined = item;
+  while (current && !visited.has(current.id)) {
+    if (current.color) return current.color;
+    visited.add(current.id);
+    current = current.parentId === null ? undefined : itemsById.get(current.parentId);
+  }
+  return null;
+}
+
+export function inheritedColor(input: ItemInput, itemsById: ReadonlyMap<number, Item>) {
+  const parent = input.parentId === null ? undefined : itemsById.get(input.parentId);
+  return parent ? effectiveColor(parent, itemsById) : null;
+}
+
+export function childProgress(items: Item[]) {
+  const groups = new Map<ItemType, { completed: number; total: number }>();
+  for (const item of items) {
+    const group = groups.get(item.type) ?? { completed: 0, total: 0 };
+    group.total++;
+    if (item.status === 'Done') group.completed++;
+    groups.set(item.type, group);
+  }
+  return groups;
+}
+
+export function indexChildren(items: Item[]) {
+  const children = new Map<number, Item[]>();
+  for (const item of items) {
+    if (item.parentId === null) continue;
+    const siblings = children.get(item.parentId) ?? [];
+    siblings.push(item);
+    children.set(item.parentId, siblings);
+  }
+  return children;
 }

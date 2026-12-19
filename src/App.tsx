@@ -5,14 +5,21 @@ import Sidebar from './layout/SideBar';
 import WorkBoard from './components/WorkBoard';
 import ItemPanel from './components/ItemPanel';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import CompletedPage from './pages/CompletedPage';
+import ArchivePage from './pages/ArchivePage';
 import SettingsPage from './pages/SettingsPage';
 import { useEffect } from 'react';
+import { useStorageStore } from './stores/storage';
 
 function App() {
   const panelOpen = useItemStore((state) => state.panel !== null);
   const loadRetentionPeriod = useItemStore((state) => state.loadRetentionPeriod);
+  const refreshStorage = useStorageStore((state) => state.refresh);
   useEffect(() => { void loadRetentionPeriod(); }, [loadRetentionPeriod]);
+  useEffect(() => {
+    void refreshStorage();
+    const timer = window.setInterval(() => void refreshStorage(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [refreshStorage]);
 
   return (
     <div className="flex h-screen min-h-0 flex-col">
@@ -26,7 +33,7 @@ function App() {
 
           <Routes>
             <Route path="/board" element={<WorkBoard />} />
-            <Route path="/completed" element={<CompletedPage />} />
+            <Route path="/archive" element={<ArchivePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/board" replace />} />
           </Routes>
