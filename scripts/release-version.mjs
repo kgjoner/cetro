@@ -18,8 +18,10 @@ if (existing) {
   process.exit(0);
 }
 const current = latest && compare(latest, `v${base}`) >= 0 ? latest.slice(1) : base;
-const before = process.env.PUSH_BEFORE;
-const range = latest ? `${latest}..HEAD` : before && !/^0+$/.test(before) ? `${before}..HEAD` : "HEAD";
+// Before the first release there is no tag to mark the start of the
+// unreleased history. Include earlier pushes so their changes can be released.
+const range = latest ? `${latest}..HEAD` : "HEAD";
+console.error(`Checking release commits in ${range}`);
 const commits = git("log", "--format=%H%x1f%s%x1f%b%x1e", range).split("\x1e")
   .filter((entry) => entry.trim()).map((entry) => {
     const [hash, subject, body = ""] = entry.trim().split("\x1f");
@@ -30,6 +32,7 @@ const major = commits.some((commit) => commit.breaking);
 const minor = commits.some((commit) => commit.type === "feat");
 const patch = commits.some((commit) => ["fix", "perf"].includes(commit.type));
 if (!major && !minor && !patch) {
+  console.error("No release-triggering commits found (feat, fix, perf, or breaking change).");
   console.log("");
   process.exit(0);
 }
