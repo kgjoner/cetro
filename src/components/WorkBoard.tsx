@@ -1,4 +1,4 @@
-import { BOARD_STATUSES, type Item, type ItemStatus } from '../models/item';
+import { boardStatuses, type Item, type ItemStatus } from '../models/item';
 import { BoardIcon, CloseIcon, PlusIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
 import { useEffect, useMemo, useState } from 'react';
@@ -88,7 +88,7 @@ export default function WorkBoard() {
   );
 
   const itemsByStatus = Object.fromEntries(
-    BOARD_STATUSES.map((status) => [
+    boardStatuses(activeType).map((status) => [
       status,
       boardItems.filter((item) => item.status === status).sort(byPriority),
     ]),
@@ -140,10 +140,10 @@ export default function WorkBoard() {
       )}
 
       <section
-        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(16rem,1fr)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
+        className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(16rem,17rem)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
         aria-label={`${t(activeType)} ${t('status board')}`}
       >
-        {BOARD_STATUSES.map((status) => (
+        {boardStatuses(activeType).map((status) => (
           <WorkBoardColumn
             key={status}
             status={status}

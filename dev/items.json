@@ -1,7 +1,7 @@
 [
   {
     "id": 1,
-    "status": "Execution",
+    "status": "Active",
     "priority": "high",
     "color": null,
     "parentId": null,
@@ -17,7 +17,7 @@
   },
   {
     "id": 2,
-    "status": "Execution",
+    "status": "Active",
     "priority": null,
     "color": "#527d91",
     "parentId": 1,
@@ -33,7 +33,7 @@
   },
   {
     "id": 3,
-    "status": "Execution",
+    "status": "Active",
     "priority": null,
     "color": null,
     "parentId": 2,
@@ -81,7 +81,7 @@
   },
   {
     "id": 6,
-    "status": "Waiting execution",
+    "status": "To Do",
     "priority": "high",
     "color": null,
     "parentId": 4,
@@ -113,7 +113,7 @@
   },
   {
     "id": 8,
-    "status": "Waiting validation",
+    "status": "Validation",
     "priority": "medium",
     "color": null,
     "parentId": 3,
@@ -209,7 +209,7 @@
   },
   {
     "id": 14,
-    "status": "Waiting execution",
+    "status": "Active",
     "priority": null,
     "color": null,
     "parentId": 13,

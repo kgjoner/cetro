@@ -10,12 +10,14 @@ export const typeRank: Record<ItemType, number> = {
 };
 export const statusRank: Record<Item['status'], number> = {
   Validation: 0,
-  'Waiting validation': 1,
-  Execution: 2,
-  'Waiting execution': 3,
-  Backlog: 4,
-  Done: 5,
-  Canceled: 6,
+  Execution: 1,
+  Active: 1,
+  Suspended: 2,
+  Refinement: 2,
+  'To Do': 2,
+  Backlog: 3,
+  Done: 4,
+  Canceled: 5,
 };
 export const priorityRank: Record<NonNullable<Item['priority']>, number> = {
   highest: 0,

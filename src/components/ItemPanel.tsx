@@ -1,7 +1,8 @@
+import { STATUS_LABELS } from '../models/item';
 import { useEffect, useRef } from 'react';
 import {
   PRIORITIES,
-  STATUSES,
+  WORKFLOWS,
   type ItemInput,
   type ItemPriority,
   type ItemStatus,
@@ -84,7 +85,7 @@ export default function ItemPanel() {
               {isNew ? t('New item') : `${t(item?.type ?? '')} ${t('item')}`}
             </span>
             <ChevronIcon />
-            <span>{t(input.status)}</span>
+            <span>{t(STATUS_LABELS[input.status])}</span>
           </div>
           <BaseButton
             type="button"
@@ -132,9 +133,9 @@ export default function ItemPanel() {
                   update({ status: event.target.value as ItemStatus })
                 }
               >
-                {STATUSES.map((status) => (
+                {WORKFLOWS[input.type].map((status) => (
                   <option key={status} value={status}>
-                    {t(status)}
+                    {t(STATUS_LABELS[status])}
                   </option>
                 ))}
               </SelectField>

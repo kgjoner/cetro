@@ -2,16 +2,27 @@ export const ITEM_TYPES = ["Goal", "Area", "Project", "Initiative", "Task"] as c
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 export const STATUSES = [
-  "Backlog",
-  "Waiting execution",
-  "Execution",
-  "Waiting validation",
-  "Validation",
-  "Done",
-  "Canceled",
+  "Backlog", "To Do", "Refinement", "Execution", "Validation",
+  "Active", "Suspended", "Done", "Canceled",
 ] as const;
-export const BOARD_STATUSES = STATUSES.filter((status) => status !== "Canceled");
 export type ItemStatus = (typeof STATUSES)[number];
+
+export const WORKFLOWS: Record<ItemType, readonly ItemStatus[]> = {
+  Task: ["Backlog", "To Do", "Execution", "Validation", "Done", "Canceled"],
+  Initiative: ["Backlog", "Refinement", "Execution", "Validation", "Done", "Canceled"],
+  Project: ["Backlog", "Active", "Suspended", "Done", "Canceled"],
+  Area: ["Backlog", "Active", "Suspended", "Done", "Canceled"],
+  Goal: ["Backlog", "Active", "Suspended", "Done", "Canceled"],
+};
+
+// Display names can change without changing stored status identifiers.
+export const STATUS_LABELS: Record<ItemStatus, string> = {
+  Backlog: "Backlog", "To Do": "To Do", Refinement: "Refinement",
+  Execution: "Execution", Validation: "Validation", Active: "Active",
+  Suspended: "Suspended", Done: "Done", Canceled: "Canceled",
+};
+
+export const boardStatuses = (type: ItemType) => WORKFLOWS[type].filter(status => status !== "Canceled");
 
 export const PRIORITIES = ["highest", "high", "medium", "low", "lowest"] as const;
 export type ItemPriority = (typeof PRIORITIES)[number];

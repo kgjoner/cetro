@@ -1,3 +1,4 @@
+import { STATUS_LABELS } from '../models/item';
 import { useI18n } from '../i18n';
 import type { Item } from '../models/item';
 import ItemTypeIcon from './ItemTypeIcon';
@@ -26,7 +27,7 @@ export default function ItemRow({
         />
         <span className="min-w-0 flex-1 truncate">{item.title}</span>
         <span className="shrink-0 text-caption text-muted">
-          {t(item.status)}
+          {t(STATUS_LABELS[item.status])}
         </span>
         {item.priority && (
           <span
