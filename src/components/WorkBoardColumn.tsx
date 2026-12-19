@@ -49,7 +49,7 @@ export default function WorkBoardColumn({
           {itemsLength}
         </span>
       </header>
-      <div className="grid min-h-30 content-start gap-2">
+      <div className="grid min-h-30 min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
         {loading ? (
           <div
             className="grid gap-3 rounded-lg border border-border bg-surface p-4"

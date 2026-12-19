@@ -65,3 +65,41 @@ export function hasAncestor(item: Item, ancestorId: number, itemsById: ReadonlyM
   }
   return false;
 }
+
+export function effectiveColor(item: Item, itemsById: ReadonlyMap<number, Item>): string | null {
+  const visited = new Set<number>();
+  let current: Item | undefined = item;
+  while (current && !visited.has(current.id)) {
+    if (current.color) return current.color;
+    visited.add(current.id);
+    current = current.parentId === null ? undefined : itemsById.get(current.parentId);
+  }
+  return null;
+}
+
+export function inheritedColor(input: ItemInput, itemsById: ReadonlyMap<number, Item>) {
+  const parent = input.parentId === null ? undefined : itemsById.get(input.parentId);
+  return parent ? effectiveColor(parent, itemsById) : null;
+}
+
+export function childProgress(items: Item[]) {
+  const groups = new Map<ItemType, { completed: number; total: number }>();
+  for (const item of items) {
+    const group = groups.get(item.type) ?? { completed: 0, total: 0 };
+    group.total++;
+    if (item.status === 'Done') group.completed++;
+    groups.set(item.type, group);
+  }
+  return groups;
+}
+
+export function indexChildren(items: Item[]) {
+  const children = new Map<number, Item[]>();
+  for (const item of items) {
+    if (item.parentId === null) continue;
+    const siblings = children.get(item.parentId) ?? [];
+    siblings.push(item);
+    children.set(item.parentId, siblings);
+  }
+  return children;
+}

@@ -6,7 +6,7 @@ import {
   type ItemPriority,
   type ItemStatus,
 } from '../models/item';
-import { isDirty } from '../utils/item';
+import { inheritedColor, isDirty } from '../utils/item';
 import { formatTimestamp } from '../utils/formatters';
 import { ChevronIcon, CloseIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
@@ -26,6 +26,7 @@ import ItemTypeMenu from './ItemTypeMenu';
 export default function ItemPanel() {
   const { t, language } = useI18n();
   const panel = useItemStore((state) => state.panel);
+  const allItems = useItemStore((state) => state.allItems);
   const saving = useItemStore((state) => state.saving);
   const updatePanel = useItemStore((state) => state.updatePanel);
   const savePanel = useItemStore((state) => state.savePanel);
@@ -48,6 +49,7 @@ export default function ItemPanel() {
   const update = (patch: Partial<ItemInput>) => updatePanel(patch);
   if (!panel) return null;
   const input = panel.input;
+  const inherited = !input.color && inheritedColor(input, new Map(allItems.map((item) => [item.id, item])));
   const item = panel.kind === 'edit' ? panel.item : null;
   const titleInvalid = input.title.trim().length === 0;
 
@@ -198,6 +200,7 @@ export default function ItemPanel() {
                   )}
                 </span>
               </label>
+              {inherited && <p className="-mt-3 mb-5 text-caption text-muted">{t('Color inherited from parent.')}</p>}
               <div className="mt-6 grid gap-3 border-t border-border pt-4 max-[40.625rem]:grid-cols-2">
                 <div className="grid gap-1">
                   <span className="text-caption text-muted">

@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import type { ItemInput } from '../models/item';
 import { useItemStore } from '../stores/item';
 import ItemTypeIcon from './ItemTypeIcon';
+import { effectiveColor, inheritedColor } from '../utils/item';
 
 const MAX_PARENT_NAME_LENGTH = 24;
 
@@ -24,8 +25,8 @@ export default function ItemBreadcrumb({
   const { t } = useI18n();
   const allItems = useItemStore((state) => state.allItems);
   const openItem = useItemStore((state) => state.openItem);
+  const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const parents = useMemo(() => {
-    const byId = new Map(allItems.map((item) => [item.id, item]));
     const visited = new Set<number>(itemId === undefined ? [] : [itemId]);
     const ancestors = [];
     let id = input.parentId;
@@ -37,7 +38,7 @@ export default function ItemBreadcrumb({
       id = parent.parentId;
     }
     return ancestors.reverse();
-  }, [allItems, input.parentId, itemId]);
+  }, [byId, input.parentId, itemId]);
 
   return (
     <nav aria-label={t('Item breadcrumb')} className="mb-4 text-caption text-muted">
@@ -54,7 +55,7 @@ export default function ItemBreadcrumb({
               <ItemTypeIcon
                 type={parent.type}
                 className="size-4 shrink-0"
-                style={{ color: parent.color ?? undefined }}
+                style={{ color: effectiveColor(parent, byId) ?? undefined }}
               />
               <span className="truncate">{shortTitle(parent.title)}</span>
             </button>
@@ -67,7 +68,7 @@ export default function ItemBreadcrumb({
           <ItemTypeIcon
             type={input.type}
             className="size-4 shrink-0"
-            style={{ color: input.color ?? undefined }}
+            style={{ color: input.color ?? inheritedColor(input, byId) ?? undefined }}
           />
           {t(input.type)}
         </li>
