@@ -12,8 +12,8 @@ for (const file of ["package.json", "src-tauri/tauri.conf.json"]) {
 for (const file of ["src-tauri/Cargo.toml", "src-tauri/Cargo.lock"]) {
   const contents = readFileSync(file, "utf8");
   const pattern = file.endsWith(".lock")
-    ? /(\[\[package\]\]\nname = "cetro"\nversion = ")[^"]+(")/
-    : /(\[package\][\s\S]*?\nversion = ")[^"]+(")/;
+    ? /(\[\[package\]\]\r?\nname = "cetro"\r?\nversion = ")[^"]+(")/
+    : /(\[package\][\s\S]*?\r?\nversion = ")[^"]+(")/;
   if (!pattern.test(contents)) throw new Error(`Cannot update ${file}`);
   writeFileSync(file, contents.replace(pattern, (_, prefix, suffix) => prefix + version + suffix));
 }
