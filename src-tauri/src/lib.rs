@@ -1,4 +1,6 @@
 mod repository;
+#[cfg(any(feature = "desktop", test))]
+mod development;
 mod storage;
 
 #[cfg(feature = "desktop")]
@@ -18,6 +20,7 @@ struct AppState {
     repository: Mutex<Repository>,
     storage: Mutex<storage::Storage>,
     dirty: AtomicBool,
+    _development_session: Option<development::Session>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -335,12 +338,22 @@ pub fn run() {
             let app_data_dir = app.path().app_data_dir().map_err(|error| {
                 std::io::Error::other(format!("Could not resolve app data directory: {error}"))
             })?;
-            let (storage, repository) = storage::Storage::start(app_data_dir)
+            let development_session = if tauri::is_dev() {
+                Some(development::Session::new().map_err(|error| std::io::Error::other(error.to_string()))?)
+            } else {
+                None
+            };
+            let data_dir = development_session.as_ref().map(|session| session.0.clone()).unwrap_or(app_data_dir);
+            let (storage, repository) = storage::Storage::start(data_dir)
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
+            if development_session.is_some() {
+                development::seed(&repository).map_err(|error| std::io::Error::other(error.to_string()))?;
+            }
             app.manage(AppState {
                 repository: Mutex::new(repository),
                 storage: Mutex::new(storage),
                 dirty: AtomicBool::new(true),
+                _development_session: development_session,
             });
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {

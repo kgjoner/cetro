@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../utils/invoke';
 import { useI18n } from '../i18n';
 import { errorText } from '../utils/formatters';
 import BaseButton from './base/BaseButton';
