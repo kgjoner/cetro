@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { loadEnv, type Plugin } from 'vite';
-import type { Item, ItemInput } from '../src/models/item';
+import { ITEM_TYPES, type Item, type ItemInput } from '../src/models/item';
 import { seedItems } from './seed.ts';
 import packageInfo from '../package.json' with { type: 'json' };
 
@@ -10,6 +10,44 @@ export function developmentBackend(): Plugin {
   let nextId = items.length + 1;
   let retention = 'week';
   let storage = { dataDir: '/development/cetro', backupDir: null as string | null, lastBackup: null, backupError: null };
+  const terminal = (status: Item['status']) => status === 'Done' || status === 'Canceled';
+  function prepare(input: ItemInput, prior?: Item) {
+    if (prior && prior.status !== input.status && terminal(input.status)) {
+      const descendants = new Set([prior.id]);
+      for (let index = 0; index < ITEM_TYPES.length; index++)
+        for (const item of items) if (item.parentId !== null && descendants.has(item.parentId)) descendants.add(item.id);
+      if (items.some(item => item.id !== prior.id && descendants.has(item.id) && !terminal(item.status)))
+        throw new Error('Finish or cancel all child items before marking this item Done or Canceled.');
+    }
+    const parent = items.find(item => item.id === input.parentId);
+    if (input.parentId !== null && (!parent || ITEM_TYPES.indexOf(parent.type) >= ITEM_TYPES.indexOf(input.type)))
+      throw new Error('The parent must have a higher item type.');
+    const result = { ...input };
+    if (input.type === 'Task' && input.status === 'Execution' && (!prior || prior.status !== 'Execution' || prior.type !== 'Task')) {
+      const now = new Date();
+      const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      result.startDate ??= today;
+      result.dueDate ??= today;
+      result.targetDate ??= result.dueDate;
+    }
+    return result;
+  }
+  function promote(input: ItemInput, timestamp: string) {
+    const changes: { id: number; title: string; status: Item['status'] }[] = [];
+    if (input.status === 'Backlog' || terminal(input.status)) return changes;
+    let id = input.parentId;
+    while (id !== null) {
+      const parent = items.find(item => item.id === id);
+      if (!parent) break;
+      if (parent.status === 'Backlog' || terminal(parent.status)) {
+        const status = parent.type === 'Initiative' ? 'Refinement' : 'Active';
+        items = items.map(item => item.id === id ? { ...item, status, completedAt: null, updatedAt: timestamp } : item);
+        changes.push({ id: parent.id, title: parent.title, status });
+      }
+      id = parent.parentId;
+    }
+    return changes;
+  }
   async function invoke(command: string, args: Record<string, unknown>): Promise<unknown> {
     const completed = (input: ItemInput) => input.status === 'Done' || input.status === 'Canceled';
     switch (command) {
@@ -35,21 +73,22 @@ export function developmentBackend(): Plugin {
       }
       case 'list_items': return items.filter(item => item.type === args.itemType);
       case 'create_item': {
-        const input = args.input as ItemInput;
+        const input = prepare(args.input as ItemInput);
         const now = new Date().toISOString();
         const item: Item = { ...input, id: nextId++, createdAt: now, updatedAt: now, completedAt: completed(input) ? now : null };
         items.push(item);
-        return item;
+        return { ...item, autoChangedParents: promote(input, now) };
       }
       case 'update_item': {
         const index = items.findIndex(item => item.id === args.id);
         if (index < 0) throw new Error('This item no longer exists.');
         const prior = items[index];
-        const input = args.input as ItemInput;
+        const input = prepare(args.input as ItemInput, prior);
         const now = new Date().toISOString();
         const item = { ...prior, ...input, updatedAt: now, completedAt: completed(input) ? (prior.status === input.status ? prior.completedAt : now) : null };
         items[index] = item;
-        return item;
+        const autoChangedParents = prior.status !== input.status || prior.parentId !== input.parentId ? promote(input, now) : [];
+        return { ...item, autoChangedParents };
       }
       case 'get_retention_period': return retention;
       case 'set_retention_period': retention = String(args.period); return null;
