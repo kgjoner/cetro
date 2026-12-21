@@ -7,9 +7,11 @@ import PriorityMark from './PriorityMark';
 export default function ItemRow({
   item,
   openItem,
+  accent,
 }: {
   item: Item;
   openItem: (id: number) => void;
+  accent?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -18,7 +20,7 @@ export default function ItemRow({
       <button
         type="button"
         onClick={() => openItem(item.id)}
-        className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface-low"
+        className={`flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left ${accent ? 'hover:bg-surface' : 'hover:bg-surface-low'}`}
       >
         <ItemTypeIcon
           type={item.type}

@@ -19,6 +19,7 @@
   --color-action-hover: var(--action-hover);
   --color-action-soft: var(--action-soft);
   --color-focus: var(--focus);
+  --color-focus-hover: var(--focus-hover);
   --color-focus-soft: var(--focus-soft);
   --color-font: var(--text);
   --color-muted: var(--text-muted);
@@ -63,6 +64,7 @@
   --action-hover: #984918;
   --action-soft: #e9dbd3;
   --focus: #3d5a58;
+  --focus-hover: #2e4b49;
   --focus-soft: #cededd;
   --danger: #a13d3d;
   --success: #28704c;

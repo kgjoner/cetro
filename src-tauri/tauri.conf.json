@@ -33,6 +33,15 @@
       "icons/icon.icns"
     ],
     "category": "Productivity",
-    "shortDescription": "A local workspace for personal work"
+    "shortDescription": "A local workspace for personal work",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/kgjoner/cetro/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU4RUVDREE1QTA1ODg2RDAKUldUUWhsaWdwYzN1NkxVWnZWZTJ5RERIQ3NTSWlTTkg2MDc2aU9NSWtlKzc1aFZjNHY4VXFZUmkK"
+    }
   }
 }

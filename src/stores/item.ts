@@ -61,7 +61,9 @@ export const useItemStore = create<ItemState>((set, get) => ({
   saving: false,
 
   setActiveType: (type) =>
-    set({ activeType: type, loading: true, loadError: null }),
+    set((state) => state.activeType === type
+      ? state
+      : { activeType: type, loading: true, loadError: null }),
 
 
   loadCompletedItems: async () => {

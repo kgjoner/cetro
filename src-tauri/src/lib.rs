@@ -1,6 +1,7 @@
-mod repository;
 #[cfg(any(feature = "desktop", test))]
 mod development;
+mod releases;
+mod repository;
 mod storage;
 
 #[cfg(feature = "desktop")]
@@ -10,7 +11,14 @@ use repository::Repository;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 #[cfg(feature = "desktop")]
-use std::{path::Path, sync::{Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
+use std::{
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
 #[cfg(feature = "desktop")]
 use tauri::{Manager, State};
 use thiserror::Error;
@@ -110,8 +118,11 @@ impl FromStr for ItemPriority {
     type Err = AppError;
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
-            "highest" => Ok(Self::Highest), "high" => Ok(Self::High), "medium" => Ok(Self::Medium),
-            "low" => Ok(Self::Low), "lowest" => Ok(Self::Lowest),
+            "highest" => Ok(Self::Highest),
+            "high" => Ok(Self::High),
+            "medium" => Ok(Self::Medium),
+            "low" => Ok(Self::Low),
+            "lowest" => Ok(Self::Lowest),
             _ => Err(AppError::Invalid("Unknown item priority.".into())),
         }
     }
@@ -219,14 +230,19 @@ impl ItemStatus {
             ToDo => item_type == ItemType::Task,
             Refinement => item_type == ItemType::Initiative,
             Execution | Validation => matches!(item_type, ItemType::Task | ItemType::Initiative),
-            Active | Suspended => matches!(item_type, ItemType::Goal | ItemType::Area | ItemType::Project),
+            Active | Suspended => matches!(
+                item_type,
+                ItemType::Goal | ItemType::Area | ItemType::Project
+            ),
         }
     }
 }
 
 fn validate_input(input: &ItemInput) -> Result<String, AppError> {
     if !input.status.allowed_for(input.item_type) {
-        return Err(AppError::Invalid("Status is not valid for this item type.".into()));
+        return Err(AppError::Invalid(
+            "Status is not valid for this item type.".into(),
+        ));
     }
     let title = input.title.trim();
     if title.is_empty() {
@@ -279,7 +295,9 @@ fn create_item(input: ItemInput, state: State<'_, AppState>) -> Result<Item, Str
     let result = lock_repository(&state)
         .and_then(|repository| repository.create_item(&input, &title, &timestamp))
         .map_err(String::from);
-    if result.is_ok() { state.dirty.store(true, Ordering::Relaxed); }
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
     result
 }
 
@@ -291,7 +309,9 @@ fn update_item(id: i64, input: ItemInput, state: State<'_, AppState>) -> Result<
     let result = lock_repository(&state)
         .and_then(|repository| repository.update_item(id, &input, &title, &timestamp))
         .map_err(String::from);
-    if result.is_ok() { state.dirty.store(true, Ordering::Relaxed); }
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
     result
 }
 
@@ -309,25 +329,33 @@ fn set_retention_period(period: String, state: State<'_, AppState>) -> Result<()
     let result = lock_repository(&state)
         .and_then(|repository| repository.set_retention_period(&period))
         .map_err(String::from);
-    if result.is_ok() { state.dirty.store(true, Ordering::Relaxed); }
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
     result
 }
 
 #[cfg(feature = "desktop")]
-fn lock_storage<'a>(state: &'a State<'_, AppState>) -> Result<std::sync::MutexGuard<'a, storage::Storage>, AppError> {
+fn lock_storage<'a>(
+    state: &'a State<'_, AppState>,
+) -> Result<std::sync::MutexGuard<'a, storage::Storage>, AppError> {
     state.storage.lock().map_err(|_| AppError::Lock)
 }
 
 #[cfg(feature = "desktop")]
 #[tauri::command]
 fn get_storage_info(state: State<'_, AppState>) -> Result<storage::StorageInfo, String> {
-    lock_storage(&state).map(|storage| storage.info()).map_err(String::from)
+    lock_storage(&state)
+        .map(|storage| storage.info())
+        .map_err(String::from)
 }
 
 #[cfg(feature = "desktop")]
 #[tauri::command]
 fn probe_data_directory(path: String, state: State<'_, AppState>) -> Result<bool, String> {
-    lock_storage(&state).and_then(|storage| storage.probe(Path::new(&path))).map_err(String::from)
+    lock_storage(&state)
+        .and_then(|storage| storage.probe(Path::new(&path)))
+        .map_err(String::from)
 }
 
 #[cfg(feature = "desktop")]
@@ -338,10 +366,16 @@ fn list_folders(path: String) -> Result<storage::FolderListing, String> {
 
 #[cfg(feature = "desktop")]
 #[tauri::command]
-fn set_data_directory(path: String, mode: String, state: State<'_, AppState>) -> Result<(), String> {
+fn set_data_directory(
+    path: String,
+    mode: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     let mut repository = lock_repository(&state).map_err(String::from)?;
     let mut storage = lock_storage(&state).map_err(String::from)?;
-    storage.switch(&mut repository, Path::new(&path), &mode).map_err(String::from)?;
+    storage
+        .switch(&mut repository, Path::new(&path), &mode)
+        .map_err(String::from)?;
     state.dirty.store(true, Ordering::Relaxed);
     Ok(())
 }
@@ -349,26 +383,42 @@ fn set_data_directory(path: String, mode: String, state: State<'_, AppState>) ->
 #[cfg(feature = "desktop")]
 #[tauri::command]
 fn set_backup_directory(path: Option<String>, state: State<'_, AppState>) -> Result<(), String> {
-    lock_storage(&state).and_then(|mut storage| storage.set_backup(path.as_deref().map(Path::new))).map_err(String::from)
+    lock_storage(&state)
+        .and_then(|mut storage| storage.set_backup(path.as_deref().map(Path::new)))
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    app.restart();
 }
 
 #[cfg(feature = "desktop")]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir().map_err(|error| {
                 std::io::Error::other(format!("Could not resolve app data directory: {error}"))
             })?;
             let development_session = if tauri::is_dev() {
-                Some(development::Session::new().map_err(|error| std::io::Error::other(error.to_string()))?)
+                Some(
+                    development::Session::new()
+                        .map_err(|error| std::io::Error::other(error.to_string()))?,
+                )
             } else {
                 None
             };
-            let data_dir = development_session.as_ref().map(|session| session.0.clone()).unwrap_or(app_data_dir);
+            let data_dir = development_session
+                .as_ref()
+                .map(|session| session.0.clone())
+                .unwrap_or(app_data_dir);
             let (storage, repository) = storage::Storage::start(data_dir)
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
             if development_session.is_some() {
-                development::seed(&repository).map_err(|error| std::io::Error::other(error.to_string()))?;
+                development::seed(&repository)
+                    .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
             app.manage(AppState {
                 repository: Mutex::new(repository),
@@ -380,13 +430,17 @@ pub fn run() {
             std::thread::spawn(move || loop {
                 {
                     let state = handle.state::<AppState>();
-                    if let (Ok(repository), Ok(mut storage)) = (state.repository.lock(), state.storage.lock()) {
+                    if let (Ok(repository), Ok(mut storage)) =
+                        (state.repository.lock(), state.storage.lock())
+                    {
                         let before = storage.info().last_backup;
                         let dirty = state.dirty.load(Ordering::Relaxed);
                         match storage.backup(&repository, Utc::now().timestamp(), dirty) {
                             Ok(()) => {
                                 storage.backup_error = None;
-                                if storage.info().last_backup != before { state.dirty.store(false, Ordering::Relaxed); }
+                                if storage.info().last_backup != before {
+                                    state.dirty.store(false, Ordering::Relaxed);
+                                }
                             }
                             Err(error) => storage.backup_error = Some(error.to_string()),
                         }
@@ -397,6 +451,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            releases::check_release,
+            releases::open_release,
             list_items,
             create_item,
             update_item,
@@ -406,7 +462,8 @@ pub fn run() {
             probe_data_directory,
             list_folders,
             set_data_directory,
-            set_backup_directory
+            set_backup_directory,
+            restart_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Cetro");
@@ -435,18 +492,39 @@ mod tests {
     fn validates_every_type_status_combination() {
         use ItemStatus::*;
         let cases = [
-            (ItemType::Task, vec![Backlog, ToDo, Execution, Validation, Done, Canceled]),
-            (ItemType::Initiative, vec![Backlog, Refinement, Execution, Validation, Done, Canceled]),
-            (ItemType::Project, vec![Backlog, Active, Suspended, Done, Canceled]),
-            (ItemType::Area, vec![Backlog, Active, Suspended, Done, Canceled]),
-            (ItemType::Goal, vec![Backlog, Active, Suspended, Done, Canceled]),
+            (
+                ItemType::Task,
+                vec![Backlog, ToDo, Execution, Validation, Done, Canceled],
+            ),
+            (
+                ItemType::Initiative,
+                vec![Backlog, Refinement, Execution, Validation, Done, Canceled],
+            ),
+            (
+                ItemType::Project,
+                vec![Backlog, Active, Suspended, Done, Canceled],
+            ),
+            (
+                ItemType::Area,
+                vec![Backlog, Active, Suspended, Done, Canceled],
+            ),
+            (
+                ItemType::Goal,
+                vec![Backlog, Active, Suspended, Done, Canceled],
+            ),
         ];
         for (item_type, allowed) in cases {
-            for status in [Backlog, ToDo, Refinement, Execution, Validation, Active, Suspended, Done, Canceled] {
+            for status in [
+                Backlog, ToDo, Refinement, Execution, Validation, Active, Suspended, Done, Canceled,
+            ] {
                 let mut value = input();
                 value.item_type = item_type;
                 value.status = status;
-                assert_eq!(validate_input(&value).is_ok(), allowed.contains(&status), "{item_type:?} {status:?}");
+                assert_eq!(
+                    validate_input(&value).is_ok(),
+                    allowed.contains(&status),
+                    "{item_type:?} {status:?}"
+                );
             }
         }
     }
@@ -485,8 +563,14 @@ mod tests {
             serde_json::to_string(&ItemType::Initiative).unwrap(),
             "\"Initiative\""
         );
-        assert_eq!(serde_json::to_string(&ItemStatus::ToDo).unwrap(), "\"To Do\"");
-        assert_eq!(serde_json::to_string(&ItemStatus::Suspended).unwrap(), "\"Suspended\"");
+        assert_eq!(
+            serde_json::to_string(&ItemStatus::ToDo).unwrap(),
+            "\"To Do\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ItemStatus::Suspended).unwrap(),
+            "\"Suspended\""
+        );
     }
 
     #[test]

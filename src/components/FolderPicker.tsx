@@ -76,7 +76,7 @@ export default function FolderPicker({
           onChange={(event) => setPath(event.target.value)}
           className="min-w-0 flex-1 rounded-md border border-border bg-surface px-3 py-2"
         />
-        <BaseButton variant="secondary">{t('Go')}</BaseButton>
+        <BaseButton variant="neutral">{t('Go')}</BaseButton>
       </form>
       <div className="max-h-64 overflow-auto rounded-md border border-border p-2">
         {listing?.parent && (
@@ -110,7 +110,7 @@ export default function FolderPicker({
       <div className="mt-4 flex justify-end gap-2">
         {onDisable && (
           <BaseButton
-            variant="secondary"
+            variant="neutral"
             className="mr-auto"
             onClick={() => {
               onDisable();
@@ -120,7 +120,7 @@ export default function FolderPicker({
             {t('Disable backups')}
           </BaseButton>
         )}
-        <BaseButton variant="secondary" onClick={() => dialog.current?.close()}>
+        <BaseButton variant="neutral" onClick={() => dialog.current?.close()}>
           {t('Cancel')}
         </BaseButton>
         <BaseButton

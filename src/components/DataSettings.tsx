@@ -88,7 +88,7 @@ export default function DataSettings() {
               )}
               <BaseButton
                 type="button"
-                variant="secondary"
+                variant="neutral"
                 className="shrink-0"
                 disabled={busy || !info}
                 aria-label={t('Change {folder}', { folder: t(title) })}
@@ -152,7 +152,7 @@ export default function DataSettings() {
           )}
           <div className="flex flex-wrap gap-2">
             <BaseButton
-              variant="secondary"
+              variant="neutral"
               disabled={busy}
               onClick={() => dialog.current?.close()}
             >
@@ -169,7 +169,7 @@ export default function DataSettings() {
             ) : (
               <>
                 <BaseButton
-                  variant="secondary"
+                  variant="neutral"
                   disabled={busy}
                   onClick={() => void apply('new')}
                 >
