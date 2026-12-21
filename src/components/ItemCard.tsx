@@ -31,7 +31,7 @@ export default function ItemCard({
   return (
     <article
       key={item.id}
-      className={`min-w-0 rounded-lg border border-border border-l-4 bg-surface p-3 transition-opacity hover:border-focus ${draggedId === item.id ? 'opacity-50' : ''}`}
+      className={`min-w-0 rounded-lg border border-border border-l-4 bg-canvas shadow-md p-3 transition-opacity hover:border-focus ${draggedId === item.id ? 'opacity-50' : ''}`}
       style={color ? { borderLeftColor: color } : undefined}
       draggable
       onDragStart={(event) => {

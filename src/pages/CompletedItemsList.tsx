@@ -29,7 +29,7 @@ export default function CompletedItemsList({
         </span>
       </header>
       {items.length ? (
-        <ul>
+        <ul className="flex flex-col gap-2">
           {items.map((item) => {
             return <ItemRow key={item.id} item={item} openItem={openItem} accent />;
           })}
