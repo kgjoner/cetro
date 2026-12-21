@@ -30,22 +30,24 @@ function App() {
   }, [refreshStorage]);
 
   return (
-    <div className="flex h-screen min-h-0 flex-col">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden">
       <WindowBar />
 
       <div className="flex min-h-0 flex-1">
         <Sidebar />
 
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <TopBar />
           <ReleaseNotice />
 
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto" data-main-content>
           <Routes>
             <Route path="/board" element={<WorkBoard />} />
             <Route path="/archive" element={<ArchivePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/board" replace />} />
           </Routes>
+          </div>
         </main>
 
         {panelOpen && <ItemPanel />}
