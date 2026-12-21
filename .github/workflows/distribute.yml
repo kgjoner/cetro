@@ -100,6 +100,26 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Include architecture in macOS updater filename
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          archives=(src-tauri/target/release/bundle/macos/*.app.tar.gz)
+          if [ "${#archives[@]}" -ne 1 ]; then
+            echo "Expected one macOS updater archive, found ${#archives[@]}"
+            exit 1
+          fi
+          case "$RUNNER_ARCH" in
+            X64) arch=x86_64 ;;
+            ARM64) arch=aarch64 ;;
+            *) echo "Unsupported macOS runner architecture: $RUNNER_ARCH"; exit 1 ;;
+          esac
+          archive="${archives[0]}"
+          test -f "$archive.sig"
+          destination="${archive%.app.tar.gz}_${arch}.app.tar.gz"
+          mv "$archive" "$destination"
+          mv "$archive.sig" "$destination.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
