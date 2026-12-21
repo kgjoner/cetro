@@ -98,7 +98,8 @@ export default function SelectField({
     const option = options[index];
     if (!option || option.disabled) return;
     setInternalValue(option.value);
-    onChange?.({ target: { value: option.value }, currentTarget: { value: option.value } });
+    if (option.value !== selectedValue)
+      onChange?.({ target: { value: option.value }, currentTarget: { value: option.value } });
     setOpen(false);
     buttonRef.current?.focus();
   };
@@ -158,7 +159,14 @@ export default function SelectField({
           if (!event.currentTarget.parentElement?.contains(event.relatedTarget as Node | null)) setOpen(false);
         }}
       >
-        <span className="min-w-0 flex-1 flex gap-2 items-center">{selected?.content}</span>
+        <span className="grid min-w-0 flex-1 items-center whitespace-nowrap">
+          {options.map((option, index) => (
+            <span key={index} aria-hidden="true" className="invisible col-start-1 row-start-1 flex items-center gap-2">
+              {option.content}
+            </span>
+          ))}
+          <span className="col-start-1 row-start-1 flex items-center gap-2">{selected?.content}</span>
+        </span>
         <span className="size-4 shrink-0 text-muted"><ChevronDownIcon /></span>
       </button>
       {name && <input type="hidden" name={name} value={selectedValue} />}
