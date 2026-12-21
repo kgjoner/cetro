@@ -1,8 +1,8 @@
 import { boardStatuses, type Item, type ItemStatus } from '../models/item';
-import { BoardIcon, CloseIcon, PlusIcon } from '../assets/Icons';
+import { BoardIcon, PlusIcon } from '../assets/Icons';
 import { useItemStore } from '../stores/item';
 import { useEffect, useMemo, useState } from 'react';
-import { useI18n, translateError } from '../i18n';
+import { useI18n } from '../i18n';
 import {
   byPriority,
   effectiveColor,
@@ -53,7 +53,6 @@ export default function WorkBoard() {
   const openItem = useItemStore((state) => state.openItem);
   const moveItem = useItemStore((state) => state.moveItem);
   const setDraggedId = useItemStore((state) => state.setDraggedId);
-  const dismissError = useItemStore((state) => state.dismissError);
 
   useEffect(() => {
     void loadItems(activeType);
@@ -105,39 +104,6 @@ export default function WorkBoard() {
         lean={lean}
         onToggleLean={toggleLean}
       />
-
-      {loadError && (
-        <div
-          className="mb-4 -mt-1 flex items-center gap-3 rounded-md border border-danger/30 bg-surface-sunken px-3 py-2.5 text-label text-danger"
-          role="alert"
-        >
-          <span>
-            {translateError(
-              document.documentElement.lang === 'pt-BR' ||
-                document.documentElement.lang === 'es'
-                ? document.documentElement.lang
-                : 'en',
-              loadError,
-            )}
-          </span>
-          <button
-            className="ml-auto cursor-pointer underline"
-            type="button"
-            onClick={() => void loadItems(activeType)}
-          >
-            {t('Retry')}
-          </button>
-          <BaseButton
-            className="ml-auto size-8"
-            type="button"
-            aria-label={t('Dismiss error')}
-            onClick={dismissError}
-            iconOnly
-          >
-            <CloseIcon />
-          </BaseButton>
-        </div>
-      )}
 
       <section
         className="relative grid min-h-[25rem] flex-1 auto-cols-[minmax(16rem,17rem)] grid-flow-col items-stretch gap-3 overflow-x-auto px-px pb-4 [scrollbar-width:thin] max-[40.625rem]:auto-cols-[minmax(15.625rem,82vw)]"
