@@ -233,6 +233,57 @@
     color: var(--action);
     text-underline-offset: 0.125rem;
   }
+
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  /* Active block markers participate in the line layout. */
+  .prose-markdown blockquote[data-quote-active]::before {
+    content: "> ";
+    color: var(--text-muted);
+  }
+
+  .prose-markdown [data-block-marker]::before {
+    content: attr(data-block-marker);
+    color: var(--text-muted);
+    font-size: inherit;
+    font-weight: normal;
+    white-space: pre;
+  }
+
+  .prose-markdown [data-markdown-indent] {
+    display: inline-block;
+    width: 2ch;
+    white-space: pre;
+  }
+
+  .prose-markdown li[data-block-marker]::before {
+    content: none;
+  }
+
+  .prose-markdown li[data-block-marker] {
+    list-style-position: outside;
+  }
+
+  .prose-markdown ul {
+    list-style-type: disc;
+  }
+
+  .prose-markdown ol {
+    list-style-type: decimal;
+  }
+
+  .prose-markdown blockquote[data-quote-active]:has(> p:first-child)::before {
+    content: none;
+  }
+
+  .prose-markdown blockquote[data-quote-active] > p:first-child::before {
+    content: "> ";
+    color: var(--text-muted);
+  }
 }
 
 @keyframes panel-in {
@@ -274,21 +325,56 @@
   animation-play-state: paused;
 }
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(0.5rem) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 @keyframes toast-out {
-  to { opacity: 0; transform: translateY(0.375rem) scale(0.98); }
+  to {
+    opacity: 0;
+    transform: translateY(0.375rem) scale(0.98);
+  }
 }
 @keyframes toast-countdown {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0); }
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .toast-entering { animation: toast-fade-in 120ms linear both; animation-duration: 120ms !important; }
-  .toast-leaving { animation: toast-fade-out 120ms linear both; animation-duration: 120ms !important; }
-  .toast-countdown { animation-duration: 6500ms !important; animation-timing-function: steps(10, end); }
-  .toast[data-kind="error"] .toast-countdown { animation-duration: 9000ms !important; }
-  @keyframes toast-fade-in { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes toast-fade-out { to { opacity: 0; } }
+  .toast-entering {
+    animation: toast-fade-in 120ms linear both;
+    animation-duration: 120ms !important;
+  }
+  .toast-leaving {
+    animation: toast-fade-out 120ms linear both;
+    animation-duration: 120ms !important;
+  }
+  .toast-countdown {
+    animation-duration: 6500ms !important;
+    animation-timing-function: steps(10, end);
+  }
+  .toast[data-kind="error"] .toast-countdown {
+    animation-duration: 9000ms !important;
+  }
+  @keyframes toast-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes toast-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
 }

@@ -42,7 +42,7 @@ export default function ItemPanel() {
   }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') requestClosePanel();
+      if (event.key === 'Escape' && !event.defaultPrevented) requestClosePanel();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

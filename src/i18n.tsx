@@ -154,6 +154,7 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Markdown preview': 'Pré-visualização de Markdown',
     'Nothing to preview yet.': 'Nada para pré-visualizar.',
     'Markdown supported': 'Markdown compatível',
+    'Tab indents. Press Escape, then Tab to leave the editor.': 'Tab recua o texto. Pressione Esc e depois Tab para sair do editor.',
     'Filter by parent': 'Filtrar por item superior',
     'No items match this parent': 'Nenhum item corresponde a este superior',
     'Choose another parent or clear the filter.':
@@ -357,6 +358,7 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Markdown preview': 'Vista previa de Markdown',
     'Nothing to preview yet.': 'No hay nada que previsualizar.',
     'Markdown supported': 'Compatible con Markdown',
+    'Tab indents. Press Escape, then Tab to leave the editor.': 'Tab aplica sangría. Pulsa Esc y luego Tab para salir del editor.',
     'Filter by parent': 'Filtrar por superior',
     'No items match this parent': 'Ningún elemento coincide con este superior',
     'Choose another parent or clear the filter.':

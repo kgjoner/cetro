@@ -103,16 +103,20 @@ test("creates items at the selected level and keeps levels separate", async ({ p
 test("edits title, Markdown, status, and dates in the detail panel", async ({ page }) => {
   await page.getByRole("button", { name: "New item" }).first().click();
   await page.getByLabel("Title").fill("Draft the onboarding flow");
-  await page.getByLabel("Description in Markdown").fill("## Next step\n\nReview **the draft**.");
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("## ");
+  await description.pressSequentially("Next step");
+  await description.press("Enter");
+  await description.pressSequentially("Review **the draft**.");
+  await expect(description.getByRole("heading", { name: "Next step" })).toBeVisible();
+  await page.getByLabel("Title").focus();
+  await expect(description.locator("strong")).toHaveText("the draft");
   await page.getByLabel("Start date").fill("2026-12-14");
   await page.getByLabel("Target date").fill("2026-12-28");
   await page.getByRole("button", { name: "Create item" }).click();
 
-  await page.getByRole("button", { name: "Preview" }).click();
-  await expect(page.getByRole("heading", { name: "Next step" })).toBeVisible();
-  await expect(page.getByText("the draft", { exact: false })).toBeVisible();
-
-  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(description.getByRole("heading", { name: "Next step" })).toBeVisible();
+  await expect(description.locator("strong")).toHaveText("the draft");
   await page.getByLabel("Title").fill("Review the onboarding flow");
   await page.getByLabel("Status", { exact: true }).click();
   await page.getByRole("option", { name: "Execution", exact: true }).click();
@@ -415,4 +419,374 @@ test("scrolling settings keeps the navigation and header in place", async ({ pag
   expect(await content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   expect(await header.boundingBox()).toEqual(before);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("renders Markdown shortcuts and preserves descriptions on reopening", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  await page.getByLabel("Title").fill("Markdown notes");
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("- First point");
+  await expect(description.locator("ul li")).toHaveText("First point");
+  await description.press("Enter");
+  await description.pressSequentially("Second point");
+  await expect(description.locator("ul li")).toHaveCount(2);
+  await description.press("Enter");
+  await description.press("Enter");
+  await description.pressSequentially("Use `example` and [the guide](https://example.com)");
+  await page.getByLabel("Title").focus();
+  await expect(description.locator("code")).toHaveText("example");
+  await expect(description.locator("a")).toHaveAttribute("href", "https://example.com");
+  await page.getByRole("button", { name: "Create item" }).click();
+  await page.getByRole("button", { name: "Close item details" }).click();
+  await page.getByRole("button", { name: /Markdown notes/ }).click();
+  await expect(description.locator("ul li")).toHaveCount(2);
+  await expect(description.locator("code")).toHaveText("example");
+  await expect(description.locator("a")).toHaveAttribute("href", "https://example.com");
+});
+
+test("renders pasted Markdown in the editor", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.focus();
+  await description.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "## Notes\n\nA **useful** detail.");
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(description.getByRole("heading", { name: "Notes" })).toBeVisible();
+  await expect(description.locator("strong")).toHaveText("useful");
+});
+
+test("reveals inline markers at the caret and allows removing them", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  await page.getByLabel("Title").fill("Editable markers");
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("A **bold** word");
+  await page.getByLabel("Title").focus();
+  await expect(description.locator("strong")).toHaveText("bold");
+  await description.locator("strong").click();
+  const source = description.locator("[data-markdown-source]");
+  await expect(source).toHaveText("**bold**");
+  await source.evaluate((element) => {
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.keyboard.press("Backspace");
+  await expect(source).toHaveText("**bold*");
+  await page.getByLabel("Title").focus();
+  await expect(description.locator("strong")).toHaveCount(0);
+});
+
+test("shows quote markers and exits an empty quote", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("> Quoted text");
+  await expect(description.locator("blockquote[data-quote-active]")).toBeVisible();
+  await description.press("Enter");
+  await description.press("Enter");
+  await description.pressSequentially("Normal text");
+  await expect(description.locator("blockquote")).toContainText("Quoted text");
+  await expect(description.locator("blockquote")).not.toContainText("Normal text");
+});
+
+test("removes a quote marker with Backspace at the start", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("> A quotation");
+  await description.press("Home");
+  await description.press("Backspace");
+  await expect(description.locator("blockquote")).toHaveCount(0);
+  await expect(description).toContainText("A quotation");
+});
+
+for (const example of [
+  { marker: "# ", selector: "h1" },
+  { marker: "> ", selector: "blockquote" },
+  { marker: "- ", selector: "ul li" },
+  { marker: "3. ", selector: "ol li" },
+]) {
+  test(`formats an existing line when inserting ${example.marker.trim()} at its start`, async ({ page }) => {
+    await page.getByRole("button", { name: "New item" }).first().click();
+    const description = page.getByRole("textbox", { name: "Description in Markdown" });
+    await description.pressSequentially("Existing text");
+    await description.press("Home");
+    await description.pressSequentially(example.marker);
+    await expect(description.locator(example.selector)).toContainText("Existing text");
+    if (example.marker === "3. ") await expect(description.locator("ol")).toHaveAttribute("start", "3");
+  });
+}
+
+test("formats selected text with keyboard shortcuts and reveals its markers", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("Selected text");
+  await description.press("Shift+Home");
+  await description.press("Control+b");
+  await expect(description.locator("[data-markdown-source]")).toHaveText("**Selected text**");
+  await page.getByLabel("Title").focus();
+  await expect(description.locator("strong")).toHaveText("Selected text");
+  await description.click();
+  await description.press("End");
+  await description.press("Control+i");
+  await description.pressSequentially("italic");
+  await page.getByLabel("Title").focus();
+  await expect(description.locator("em")).toHaveText("italic");
+});
+
+test("Backspace removes a list marker without deleting its line", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("2. First item");
+  await description.press("Enter");
+  await description.pressSequentially("Second item");
+  await description.press("Home");
+  await description.press("Backspace");
+  await expect(description.locator("ol li")).toHaveText(["First item"]);
+  await expect(description).toContainText("Second item");
+  await description.press("Backspace");
+  await description.press("Home");
+  await description.press("Backspace");
+  await expect(description.locator("ol")).toHaveCount(0);
+  await expect(description).toContainText("First item");
+});
+
+test("Tab inserts indentation, Shift Tab removes it, and Escape allows focus exit", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("Indented");
+  await description.press("Home");
+  await description.press("ArrowRight");
+  await description.press("Tab");
+  await expect(description).toBeFocused();
+  await expect(description.locator("[data-markdown-indent]")).toHaveCount(1);
+  expect(await description.evaluate((element) => {
+    const selection = window.getSelection()!;
+    const before = document.createRange();
+    before.selectNodeContents(element);
+    before.setEnd(selection.anchorNode!, selection.anchorOffset);
+    return before.toString().replaceAll("\u00a0", "").length;
+  })).toBe(1);
+  await description.press("Shift+Tab");
+  await expect(description).toHaveText("Indented");
+  await description.press("Escape");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await description.press("Tab");
+  await expect(description).not.toBeFocused();
+});
+
+test("Tab indents a raw line after removing its list marker without changing its line", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("- First item");
+  await description.press("Home");
+  await description.press("Backspace");
+  await expect(description.locator("ul")).toHaveCount(0);
+
+  const before = await description.evaluate((element) => element.innerHTML);
+  await description.evaluate((element) => {
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(element, 0);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await description.press("Tab");
+  const afterIndent = await description.evaluate((element) => element.innerHTML);
+  await description.press("Shift+Tab");
+  const afterOutdent = await description.evaluate((element) => element.innerHTML);
+
+  expect(afterIndent).toBe('<div><span data-markdown-indent="" contenteditable="false">&nbsp;&nbsp;</span>First item</div>');
+  expect(afterOutdent).toBe(before);
+});
+
+test("Tab advances the caret from the start of a wrapped raw line", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("- First item");
+  await description.press("Home");
+  await description.press("Backspace");
+  await description.press("Tab");
+
+  expect(await description.evaluate((element) => {
+    const selection = window.getSelection()!;
+    const paragraph = element.firstElementChild!;
+    return selection.anchorNode === paragraph && selection.anchorOffset === 1;
+  })).toBe(true);
+});
+
+test("a line outdented from a list remains editable as raw Markdown", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("- First item");
+  await description.press("Shift+Tab");
+  await expect(description.locator("li")).toHaveCount(0);
+
+  await description.press("Shift+Tab");
+  await expect(description).toHaveText("First item");
+  await description.press("Home");
+  await description.pressSequentially("- ");
+  await expect(description.locator("ul li")).toHaveText("First item");
+});
+
+test("merging a line into a heading keeps its editable marker", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("Before");
+  await description.press("Enter");
+  await description.pressSequentially("## Heading");
+  await expect(description.locator("h2")).toHaveText("Heading");
+  await description.press("Home");
+  await description.press("ArrowUp");
+  await description.press("End");
+  await description.press("Delete");
+  await expect(description.locator("h2")).toHaveText("BeforeHeading");
+  await expect(description.locator("h2")).toHaveAttribute("data-block-marker", "## ");
+  await expect(description.locator("h2 br")).toHaveCount(0);
+  await description.press("Home");
+  await description.press("Backspace");
+  await expect(description.locator("h2")).toHaveCount(0);
+  await expect(description).toHaveText("BeforeHeading");
+});
+
+for (const shortcut of [
+  { name: "bold", input: "**bold text**", selector: "strong", key: "Control+b", text: "bold text" },
+  { name: "italic", input: "*italic text*", selector: "em", key: "Control+i", text: "italic text" },
+  { name: "inline code", input: "`code text`", selector: "code", key: "Control+e", text: "code text" },
+]) {
+  test(`${shortcut.key} removes existing ${shortcut.name} around the caret`, async ({ page }) => {
+    await page.getByRole("button", { name: "New item" }).first().click();
+    const description = page.getByRole("textbox", { name: "Description in Markdown" });
+    await description.pressSequentially(shortcut.input);
+    await page.getByLabel("Title").focus();
+    await description.locator(shortcut.selector).click();
+    await description.locator("[data-markdown-source]").evaluate((element) => {
+      const text = element.firstChild!;
+      const range = document.createRange();
+      range.setStart(text, Math.floor(text.textContent!.length / 2));
+      range.collapse(true);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+    });
+    await description.press(shortcut.key);
+    await expect(description.locator(shortcut.selector)).toHaveCount(0);
+    await expect(description).toHaveText(shortcut.text);
+  });
+}
+
+test("inline formatting shortcuts select the whole word at a collapsed caret", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("before thisText after");
+  await description.evaluate((element) => {
+    const node = element.firstChild!;
+    const range = document.createRange();
+    range.setStart(node, 11);
+    range.collapse(true);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await description.press("Control+b");
+  await expect(description.locator("[data-markdown-source]")).toHaveText("**thisText**");
+});
+
+test("Control+e formats inline code from a selection", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("someCode");
+  await description.press("Shift+Home");
+  await description.press("Control+e");
+  await expect(description.locator("[data-markdown-source]")).toHaveText("`someCode`");
+});
+
+test("Delete merges loaded Markdown heading text and marker in one action", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.focus();
+  await description.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Before\n\n## Heading");
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(description.locator("p")).toHaveText("Before");
+  await description.evaluate((element) => {
+    const paragraph = element.querySelector("p")!;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    range.collapse(false);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await description.press("Delete");
+  await expect(description.locator("h2")).toHaveText("BeforeHeading");
+  await expect(description.locator("h2")).toHaveAttribute("data-block-marker", "## ");
+});
+
+for (const example of [
+  { name: "bold", input: "**bold**", selector: "strong", closingMarker: "*" },
+  { name: "italic", input: "*italic*", selector: "em", closingMarker: "*" },
+  { name: "inline code", input: "`code`", selector: "code", closingMarker: "`" },
+  { name: "link", input: "[guide](https://example.com)", selector: "a", closingMarker: ")" },
+]) {
+  test(`reformats ${example.name} after its marker is removed and restored`, async ({ page }) => {
+    await page.getByRole("button", { name: "New item" }).first().click();
+    const description = page.getByRole("textbox", { name: "Description in Markdown" });
+    await description.pressSequentially(example.input);
+    await page.getByLabel("Title").focus();
+    await expect(description.locator(example.selector)).toBeVisible();
+    await description.locator(example.selector).click();
+    const source = description.locator("[data-markdown-source]");
+    await source.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      range.collapse(false);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+    });
+    await page.keyboard.press("Backspace");
+    await expect(description.locator(example.selector)).toHaveCount(0);
+    await page.keyboard.press(example.closingMarker);
+    await expect(description.locator(example.selector)).toBeVisible();
+  });
+}
+
+test("plain text can be formatted again after inline markers are fully removed", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("**plain**");
+  await page.getByLabel("Title").focus();
+  await description.locator("strong").click();
+  const source = description.locator("[data-markdown-source]");
+  await source.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await page.keyboard.type("plain");
+  await page.getByLabel("Title").focus();
+  await description.press("Home");
+  await description.pressSequentially("**");
+  await description.press("End");
+  await description.pressSequentially("**");
+  await expect(description.locator("strong")).toBeVisible();
+});
+
+test("indentation moves as one block and only moves a caret at its start", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  const description = page.getByRole("textbox", { name: "Description in Markdown" });
+  await description.pressSequentially("Indented");
+  await description.press("Home");
+  await description.press("Tab");
+  expect(await description.evaluate((element) => {
+    const selection = window.getSelection()!;
+    return selection.anchorNode === element && selection.anchorOffset === 1;
+  })).toBe(true);
+  await description.press("Backspace");
+  await expect(description.locator("[data-markdown-indent]")).toHaveCount(0);
+  await expect(description).toHaveText("Indented");
 });
