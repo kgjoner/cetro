@@ -27,6 +27,10 @@ async function installTauriBridgeMock(page: Page) {
       invoke: async (command, args) => {
         const items = readItems();
         const storage = () => JSON.parse(localStorage.getItem("cetro-e2e-storage") ?? '{"dataDir":"/default/cetro","backupDir":null,"lastBackup":null,"backupError":null}');
+        if (command === "plugin:dialog|open") {
+          localStorage.setItem("cetro-dialog-options", JSON.stringify(args.options));
+          return JSON.parse(localStorage.getItem("cetro-dialog-result") ?? "null");
+        }
         if (command === "get_storage_info") return storage();
         if (command === "list_folders") {
           const path = String(args.path);
@@ -256,6 +260,18 @@ test("filters the board by direct and indirect parents and clears the filter", a
   await filter.press("Enter");
   await expect(page.getByRole("button", { name: /Indirect task/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Direct task/ })).toBeHidden();
+});
+
+test("uses the native folder dialog on desktop and handles cancellation", async ({ page }) => {
+  await page.evaluate(() => { (window as Window & { isTauri: boolean }).isTauri = true; });
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Change Data folder" }).click();
+  await expect(page.getByRole("dialog", { name: "Change data folder" })).toBeHidden();
+  const options = await page.evaluate(() => JSON.parse(localStorage.getItem("cetro-dialog-options")!));
+  expect(options).toMatchObject({ directory: true, multiple: false, defaultPath: "/default/cetro" });
+  await page.evaluate(() => localStorage.setItem("cetro-dialog-result", JSON.stringify("/existing/cetro")));
+  await page.getByRole("button", { name: "Change Data folder" }).click();
+  await expect(page.getByRole("button", { name: "Load database" })).toBeVisible();
 });
 
 test("configures and disables backups from the top bar", async ({ page }) => {

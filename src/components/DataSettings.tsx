@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
+import { errorText } from '../utils/formatters';
 import { useStorageStore } from '../stores/storage';
 import { useI18n } from '../i18n';
 import BaseButton from './base/BaseButton';
@@ -16,6 +19,8 @@ export default function DataSettings() {
     exists: boolean;
   } | null>(null);
   const [picker, setPicker] = useState<FolderKind | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -30,6 +35,27 @@ export default function DataSettings() {
     if (path === info?.dataDir) return;
     const exists = await probe(path);
     if (exists !== null) setChoice({ path, exists });
+  }
+
+  async function browse(kind: FolderKind) {
+    if (!isTauri()) {
+      setPicker(kind);
+      return;
+    }
+    setDialogError(null);
+    setOpening(true);
+    try {
+      const path = await open({
+        directory: true,
+        multiple: false,
+        defaultPath: (kind === 'data' ? info?.dataDir : info?.backupDir) || info?.dataDir,
+      });
+      if (path) await selectPath(kind, path);
+    } catch (error) {
+      setDialogError(errorText(error));
+    } finally {
+      setOpening(false);
+    }
   }
 
   async function apply(mode: 'load' | 'migrate' | 'new') {
@@ -90,15 +116,28 @@ export default function DataSettings() {
                 type="button"
                 variant="neutral"
                 className="shrink-0"
-                disabled={busy || !info}
+                disabled={busy || opening || !info}
                 aria-label={t('Change {folder}', { folder: t(title) })}
-                onClick={() => setPicker(kind)}
+                onClick={() => void browse(kind)}
               >
                 {t('Change')}
               </BaseButton>
+              {kind === 'backup' && path && isTauri() && (
+                <BaseButton
+                  type="button"
+                  variant="neutral"
+                  disabled={busy || opening}
+                  onClick={() => void changeBackup(null)}
+                >
+                  {t('Disable backups')}
+                </BaseButton>
+              )}
             </div>
           </div>
         ))}
+        {dialogError && (
+          <p role="alert" className="pb-4 text-label text-danger">{dialogError}</p>
+        )}
         {error && (
           <p role="alert" className="pb-4 text-label text-danger">
             {error}
