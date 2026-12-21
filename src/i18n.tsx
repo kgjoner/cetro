@@ -460,7 +460,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const update = () => setSystemLanguage(detectSystemLanguage());
     window.addEventListener('languagechange', update);
     document.documentElement.lang = language;
-    document.title = `Cetro — ${translate(language, 'Work board')}`;
     return () => window.removeEventListener('languagechange', update);
   }, [language]);
 
