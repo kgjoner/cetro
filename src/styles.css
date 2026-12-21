@@ -253,3 +253,42 @@
     opacity: 1;
   }
 }
+
+/* Toast feedback uses transform and opacity so the board stays in place. */
+.toast-entering {
+  animation: toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.toast-leaving {
+  animation: toast-out 180ms ease-in both;
+}
+.toast-countdown {
+  background: var(--focus);
+  animation: toast-countdown 6500ms linear forwards;
+}
+.toast[data-kind="error"] .toast-countdown {
+  background: var(--danger);
+  animation-duration: 9000ms;
+}
+.toast:hover .toast-countdown,
+.toast:focus-within .toast-countdown {
+  animation-play-state: paused;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(0.5rem) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translateY(0.375rem) scale(0.98); }
+}
+@keyframes toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-entering { animation: toast-fade-in 120ms linear both; animation-duration: 120ms !important; }
+  .toast-leaving { animation: toast-fade-out 120ms linear both; animation-duration: 120ms !important; }
+  .toast-countdown { animation-duration: 6500ms !important; animation-timing-function: steps(10, end); }
+  .toast[data-kind="error"] .toast-countdown { animation-duration: 9000ms !important; }
+  @keyframes toast-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes toast-fade-out { to { opacity: 0; } }
+}

@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 import { useStorageStore } from './stores/storage';
 import { useReleaseStore } from './stores/releases';
 import ReleaseNotice from './components/ReleaseNotice';
+import ToastViewport from './components/ToastViewport';
 
 function App() {
   const panelOpen = useItemStore((state) => state.panel !== null);
@@ -51,6 +52,7 @@ function App() {
         </main>
 
         {panelOpen && <ItemPanel />}
+        <ToastViewport panelOpen={panelOpen} />
       </div>
     </div>
   );

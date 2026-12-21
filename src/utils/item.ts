@@ -28,7 +28,7 @@ export const priorityRank: Record<NonNullable<Item['priority']>, number> = {
 };
 
 export function itemToInput(item: Item): ItemInput {
-  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = item;
+  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, completedAt: _completedAt, ...input } = item;
   return input;
 }
 

@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
-use crate::{AppError, Item, ItemInput, ItemStatus, ItemType};
+use crate::{AppError, ChangedParent, Item, ItemInput, ItemStatus, ItemType};
 
 pub(crate) struct Repository {
     connection: Connection,
@@ -52,7 +52,9 @@ impl Repository {
         title: &str,
         timestamp: &str,
     ) -> Result<Item, AppError> {
-        self.validate_hierarchy(None, input)?;
+        let input = with_execution_dates(input);
+        let transaction = self.connection.unchecked_transaction()?;
+        self.validate_hierarchy(None, &input)?;
         self.connection.execute(
             "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color, parent_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, CASE WHEN ?3 IN ('Done', 'Canceled') THEN ?8 ELSE NULL END, ?9, ?10, ?11)",
@@ -61,10 +63,14 @@ impl Repository {
                 input.start_date, input.due_date, input.target_date, timestamp, input.priority.map(|p| p.as_str()), input.color, input.parent_id,
             ],
         )?;
-        self.get_item(self.connection.last_insert_rowid())?
-            .ok_or_else(|| {
-                AppError::Initialization("The created item could not be read back.".into())
-            })
+        let id = self.connection.last_insert_rowid();
+        let changes = self.promote_ancestors(&input, timestamp)?;
+        let mut item = self.get_item(id)?.ok_or_else(|| {
+            AppError::Initialization("The created item could not be read back.".into())
+        })?;
+        item.auto_changed_parents = changes;
+        transaction.commit()?;
+        Ok(item)
     }
 
     pub(crate) fn update_item(
@@ -74,7 +80,32 @@ impl Repository {
         title: &str,
         timestamp: &str,
     ) -> Result<Item, AppError> {
-        self.validate_hierarchy(Some(id), input)?;
+        let transaction = self.connection.unchecked_transaction()?;
+        let original = self
+            .get_item(id)?
+            .ok_or_else(|| AppError::Invalid("This item no longer exists.".into()))?;
+        let input = if original.status != input.status || original.item_type != input.item_type {
+            with_execution_dates(input)
+        } else {
+            input.clone()
+        };
+        self.validate_hierarchy(Some(id), &input)?;
+        if input.status != original.status && input.status.is_terminal() {
+            let unfinished: bool = self.connection.query_row(
+                "WITH RECURSIVE descendants(id, status) AS (
+                    SELECT id, status FROM items WHERE parent_id = ?1
+                    UNION ALL
+                    SELECT i.id, i.status FROM items i JOIN descendants d ON i.parent_id = d.id
+                ) SELECT EXISTS(SELECT 1 FROM descendants WHERE status NOT IN ('Done', 'Canceled'))",
+                [id], |row| row.get(0),
+            )?;
+            if unfinished {
+                return Err(AppError::Invalid(
+                    "Finish or cancel all child items before marking this item Done or Canceled."
+                        .into(),
+                ));
+            }
+        }
         let changed = self.connection.execute(
             "UPDATE items SET item_type = ?1, title = ?2, status = ?3, description = ?4,
                 start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8, priority = ?9, color = ?10, parent_id = ?11,
@@ -95,9 +126,54 @@ impl Repository {
         if changed == 0 {
             return Err(AppError::Invalid("This item no longer exists.".into()));
         }
-        self.get_item(id)?.ok_or_else(|| {
+        let changes = if original.status != input.status || original.parent_id != input.parent_id {
+            self.promote_ancestors(&input, timestamp)?
+        } else {
+            Vec::new()
+        };
+        let mut item = self.get_item(id)?.ok_or_else(|| {
             AppError::Initialization("The updated item could not be read back.".into())
-        })
+        })?;
+        item.auto_changed_parents = changes;
+        transaction.commit()?;
+        Ok(item)
+    }
+
+    fn promote_ancestors(
+        &self,
+        input: &ItemInput,
+        timestamp: &str,
+    ) -> Result<Vec<ChangedParent>, AppError> {
+        let mut changes = Vec::new();
+        if input.status == ItemStatus::Backlog || input.status.is_terminal() {
+            return Ok(changes);
+        }
+        let mut parent_id = input.parent_id;
+        while let Some(id) = parent_id {
+            let parent = self
+                .get_item(id)?
+                .ok_or_else(|| AppError::Invalid("The parent item does not exist.".into()))?;
+            if parent.status == ItemStatus::Backlog || parent.status.is_terminal() {
+                let status = match parent.item_type {
+                    ItemType::Initiative => ItemStatus::Refinement,
+                    ItemType::Goal | ItemType::Area | ItemType::Project => ItemStatus::Active,
+                    ItemType::Task => {
+                        return Err(AppError::Invalid("A task cannot be a parent.".into()))
+                    }
+                };
+                self.connection.execute(
+                    "UPDATE items SET status = ?1, updated_at = ?2, completed_at = NULL WHERE id = ?3",
+                    params![status.as_str(), timestamp, id],
+                )?;
+                changes.push(ChangedParent {
+                    id,
+                    title: parent.title,
+                    status,
+                });
+            }
+            parent_id = parent.parent_id;
+        }
+        Ok(changes)
     }
 
     fn validate_hierarchy(&self, id: Option<i64>, input: &ItemInput) -> Result<(), AppError> {
@@ -187,7 +263,22 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
             .map_err(to_sql_error)?,
         color: row.get(12)?,
         parent_id: row.get(13)?,
+        auto_changed_parents: Vec::new(),
     })
+}
+
+fn with_execution_dates(input: &ItemInput) -> ItemInput {
+    let mut input = input.clone();
+    if input.item_type == ItemType::Task && input.status == ItemStatus::Execution {
+        let today = chrono::Local::now()
+            .date_naive()
+            .format("%Y-%m-%d")
+            .to_string();
+        input.start_date.get_or_insert_with(|| today.clone());
+        let due = input.due_date.get_or_insert(today).clone();
+        input.target_date.get_or_insert(due);
+    }
+    input
 }
 
 fn to_sql_error(error: AppError) -> rusqlite::Error {
@@ -309,5 +400,111 @@ mod tests {
         assert!(repository
             .update_item(42, &missing, "Missing", "2026-12-15T09:30:00Z")
             .is_err());
+    }
+
+    #[test]
+    fn promotes_all_ancestors_and_reopens_terminal_parents() {
+        let repository = repository();
+        let goal = repository
+            .create_item(
+                &input(ItemType::Goal, "Goal", ItemStatus::Done),
+                "Goal",
+                "first",
+            )
+            .unwrap();
+        let mut project = input(ItemType::Project, "Project", ItemStatus::Backlog);
+        project.parent_id = Some(goal.id);
+        let project = repository
+            .create_item(&project, "Project", "second")
+            .unwrap();
+        let mut initiative = input(ItemType::Initiative, "Initiative", ItemStatus::Canceled);
+        initiative.parent_id = Some(project.id);
+        let initiative = repository
+            .create_item(&initiative, "Initiative", "third")
+            .unwrap();
+        let mut task = input(ItemType::Task, "Task", ItemStatus::Backlog);
+        task.parent_id = Some(initiative.id);
+        let task_item = repository.create_item(&task, "Task", "fourth").unwrap();
+        task.status = ItemStatus::ToDo;
+        let updated = repository
+            .update_item(task_item.id, &task, "Task", "fifth")
+            .unwrap();
+        assert_eq!(updated.auto_changed_parents.len(), 3);
+        for (id, status) in [
+            (goal.id, ItemStatus::Active),
+            (project.id, ItemStatus::Active),
+            (initiative.id, ItemStatus::Refinement),
+        ] {
+            let parent = repository.get_item(id).unwrap().unwrap();
+            assert_eq!(parent.status, status);
+            assert_eq!(parent.completed_at, None);
+            assert_eq!(parent.updated_at, "fifth");
+        }
+        assert!(repository
+            .update_item(task_item.id, &task, "Task", "sixth")
+            .unwrap()
+            .auto_changed_parents
+            .is_empty());
+    }
+
+    #[test]
+    fn blocks_terminal_status_until_all_descendants_are_terminal() {
+        let repository = repository();
+        let mut goal = input(ItemType::Goal, "Goal", ItemStatus::Active);
+        let goal_item = repository.create_item(&goal, "Goal", "first").unwrap();
+        let mut project = input(ItemType::Project, "Project", ItemStatus::Done);
+        project.parent_id = Some(goal_item.id);
+        let project = repository
+            .create_item(&project, "Project", "second")
+            .unwrap();
+        let mut task = input(ItemType::Task, "Task", ItemStatus::Backlog);
+        task.parent_id = Some(project.id);
+        let task_item = repository.create_item(&task, "Task", "third").unwrap();
+        for status in [ItemStatus::Done, ItemStatus::Canceled] {
+            goal.status = status;
+            assert!(repository
+                .update_item(goal_item.id, &goal, "Goal", "fourth")
+                .is_err());
+            assert_eq!(
+                repository.get_item(goal_item.id).unwrap().unwrap().status,
+                ItemStatus::Active
+            );
+        }
+        task.status = ItemStatus::Canceled;
+        repository
+            .update_item(task_item.id, &task, "Task", "fifth")
+            .unwrap();
+        assert_eq!(
+            repository
+                .update_item(goal_item.id, &goal, "Goal", "sixth")
+                .unwrap()
+                .status,
+            ItemStatus::Canceled
+        );
+    }
+
+    #[test]
+    fn execution_fills_only_missing_task_dates() {
+        let repository = repository();
+        let mut task = input(ItemType::Task, "Task", ItemStatus::Backlog);
+        task.start_date = None;
+        task.due_date = Some("2030-01-02".into());
+        task.target_date = None;
+        let item = repository.create_item(&task, "Task", "first").unwrap();
+        task.status = ItemStatus::Execution;
+        let item = repository
+            .update_item(item.id, &task, "Task", "second")
+            .unwrap();
+        assert_eq!(
+            item.start_date.as_deref(),
+            Some(chrono::Local::now().date_naive().to_string().as_str())
+        );
+        assert_eq!(item.due_date.as_deref(), Some("2030-01-02"));
+        assert_eq!(item.target_date, item.due_date);
+        task.due_date = None;
+        task.target_date = Some("2031-01-01".into());
+        let created = repository.create_item(&task, "Task", "third").unwrap();
+        assert_eq!(created.start_date, created.due_date);
+        assert_eq!(created.target_date.as_deref(), Some("2031-01-01"));
     }
 }
