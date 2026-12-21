@@ -9,11 +9,19 @@ import ArchivePage from './pages/ArchivePage';
 import SettingsPage from './pages/SettingsPage';
 import { useEffect } from 'react';
 import { useStorageStore } from './stores/storage';
+import { useReleaseStore } from './stores/releases';
+import ReleaseNotice from './components/ReleaseNotice';
 
 function App() {
   const panelOpen = useItemStore((state) => state.panel !== null);
   const loadRetentionPeriod = useItemStore((state) => state.loadRetentionPeriod);
   const refreshStorage = useStorageStore((state) => state.refresh);
+  const checkRelease = useReleaseStore((state) => state.check);
+  useEffect(() => {
+    void checkRelease();
+    const timer = window.setInterval(() => void checkRelease(), 6 * 60 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [checkRelease]);
   useEffect(() => { void loadRetentionPeriod(); }, [loadRetentionPeriod]);
   useEffect(() => {
     void refreshStorage();
@@ -30,6 +38,7 @@ function App() {
 
         <main className="flex min-w-0 flex-1 flex-col">
           <TopBar />
+          <ReleaseNotice />
 
           <Routes>
             <Route path="/board" element={<WorkBoard />} />

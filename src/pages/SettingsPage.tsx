@@ -4,6 +4,7 @@ import PageHeading from '../components/base/PageHeading';
 import SelectField from '../components/base/SelectField';
 import { languageNames, type LanguagePreference, useI18n } from '../i18n';
 import DataSettings from '../components/DataSettings';
+import ReleaseSettings from '../components/ReleaseSettings';
 import { useSearchParams } from 'react-router-dom';
 
 const periods = [
@@ -90,6 +91,7 @@ export default function SettingsPage() {
       </section>
 
       <DataSettings />
+      <ReleaseSettings />
     </div>
   );
 }
