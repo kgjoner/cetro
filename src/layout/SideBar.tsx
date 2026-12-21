@@ -1,7 +1,6 @@
 import {
   BrandIcon,
   BoardIcon,
-  MoreIcon,
   ArchiveIcon,
   CogIcon,
 } from '../assets/Icons';
@@ -72,9 +71,9 @@ export default function Sidebar() {
             E
           </span>
           <span className="max-[56.25rem]:hidden">{t('Personal')}</span>
-          <span className="ml-auto size-4 text-muted max-[56.25rem]:hidden">
+          {/* <span className="ml-auto size-4 text-muted max-[56.25rem]:hidden">
             <MoreIcon />
-          </span>
+          </span> */}
         </div>
       </div>
     </aside>
