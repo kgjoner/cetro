@@ -4,6 +4,7 @@ import PageHeading from '../components/base/PageHeading';
 import SelectField from '../components/base/SelectField';
 import CompletedItemsList from './CompletedItemsList';
 import { useI18n } from '../i18n';
+import { PAGE_TITLES } from '../constants/pages';
 import { indexChildren } from '../utils/item';
 
 export default function ArchivePage() {
@@ -41,7 +42,7 @@ export default function ArchivePage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col px-8 py-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4">
       <PageHeading
-        title={t('Archive')}
+        title={t(PAGE_TITLES.archive)}
         description={t('Review finished and canceled work.')}
       />
       <div className="mb-6 flex items-end gap-3 max-[40.625rem]:flex-col max-[40.625rem]:items-stretch">

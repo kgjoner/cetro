@@ -6,6 +6,7 @@ import {
 } from '../assets/Icons';
 import { NavLink } from 'react-router-dom';
 import { useI18n } from '../i18n';
+import { PAGE_PATHS, PAGE_TITLES } from '../constants/pages';
 
 export default function Sidebar() {
   const { t } = useI18n();
@@ -36,19 +37,19 @@ export default function Sidebar() {
       <nav className="mt-2 grid gap-1 max-[56.25rem]:mt-10">
         {[
           {
-            to: '/board',
+            to: PAGE_PATHS.board,
             icon: <BoardIcon />,
-            label: t('Work board'),
+            label: t(PAGE_TITLES.board),
           },
           {
-            to: '/archive',
+            to: PAGE_PATHS.archive,
             icon: <ArchiveIcon />,
-            label: t('Archive'),
+            label: t(PAGE_TITLES.archive),
           },
           {
-            to: '/settings',
+            to: PAGE_PATHS.settings,
             icon: <CogIcon />,
-            label: t('Settings'),
+            label: t(PAGE_TITLES.settings),
           },
         ].map(({ to, icon, label }) => (
           <NavLink
