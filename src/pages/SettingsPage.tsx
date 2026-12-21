@@ -1,3 +1,4 @@
+import { PAGE_TITLES } from '../constants/pages';
 import { useEffect } from 'react';
 import { useItemStore } from '../stores/item';
 import PageHeading from '../components/base/PageHeading';
@@ -31,7 +32,7 @@ export default function SettingsPage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col px-8 py-9 max-[56.25rem]:px-5 max-[40.625rem]:px-4">
       <PageHeading
-        title={t('Settings')}
+        title={t(PAGE_TITLES.settings)}
         description={t('Adjust how your work board behaves.')}
       />
 

@@ -412,6 +412,7 @@ fn restart_app(app: tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir().map_err(|error| {
                 std::io::Error::other(format!("Could not resolve app data directory: {error}"))

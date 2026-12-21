@@ -12,9 +12,10 @@
   "app": {
     "windows": [
       {
-        "title": "Cetro — Work board",
+        "title": "Work board · Cetro",
         "maximized": true,
         "decorations": false,
+        "dragDropEnabled": false,
         "width": 1440,
         "height": 900,
         "minWidth": 800,

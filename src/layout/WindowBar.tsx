@@ -5,7 +5,7 @@ import { monitorFromPoint } from '@tauri-apps/api/window';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 
-export default function WindowBar() {
+export default function WindowBar({ title }: { title: string }) {
   const { t } = useI18n();
   const [isMaximized, setIsMaximized] = useState(true);
 
@@ -76,7 +76,7 @@ export default function WindowBar() {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <span className="flex-1 pl-3 text-center text-label text-[#333a38]">Cetro — {t('Work board')}</span>
+      <span className="flex-1 pl-3 text-center text-label text-[#333a38]">{title}</span>
 
       <div className="flex h-full">
         <button

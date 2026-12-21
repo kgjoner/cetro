@@ -57,8 +57,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Data storage': 'Armazenamento de dados',
     'Data folder': 'Pasta de dados',
     'Backup folder': 'Pasta de backup',
-    'Optional. Backups run automatically while Cetro is open.':
-      'Opcional. Os backups são automáticos enquanto o Cetro estiver aberto.',
+    'Optional. Cetro keeps the five most recent automatic backups.':
+      'Opcional. O Cetro mantém os cinco backups automáticos mais recentes.',
     'No backup folder selected': 'Nenhuma pasta de backup selecionada',
     'Change data folder': 'Alterar pasta de dados',
     'This folder already contains a Cetro database. Load it to continue.':
@@ -154,6 +154,7 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Markdown preview': 'Pré-visualização de Markdown',
     'Nothing to preview yet.': 'Nada para pré-visualizar.',
     'Markdown supported': 'Markdown compatível',
+    'Tab indents. Press Escape, then Tab to leave the editor.': 'Tab recua o texto. Pressione Esc e depois Tab para sair do editor.',
     'Filter by parent': 'Filtrar por item superior',
     'No items match this parent': 'Nenhum item corresponde a este superior',
     'Choose another parent or clear the filter.':
@@ -259,8 +260,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Data storage': 'Almacenamiento de datos',
     'Data folder': 'Carpeta de datos',
     'Backup folder': 'Carpeta de respaldo',
-    'Optional. Backups run automatically while Cetro is open.':
-      'Opcional. Los respaldos son automáticos mientras Cetro esté abierto.',
+    'Optional. Cetro keeps the five most recent automatic backups.':
+      'Opcional. Cetro conserva los cinco respaldos automáticos más recientes.',
     'No backup folder selected':
       'No se ha seleccionado una carpeta de respaldo',
     'Change data folder': 'Cambiar carpeta de datos',
@@ -357,6 +358,7 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Markdown preview': 'Vista previa de Markdown',
     'Nothing to preview yet.': 'No hay nada que previsualizar.',
     'Markdown supported': 'Compatible con Markdown',
+    'Tab indents. Press Escape, then Tab to leave the editor.': 'Tab aplica sangría. Pulsa Esc y luego Tab para salir del editor.',
     'Filter by parent': 'Filtrar por superior',
     'No items match this parent': 'Ningún elemento coincide con este superior',
     'Choose another parent or clear the filter.':
@@ -460,7 +462,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const update = () => setSystemLanguage(detectSystemLanguage());
     window.addEventListener('languagechange', update);
     document.documentElement.lang = language;
-    document.title = `Cetro — ${translate(language, 'Work board')}`;
     return () => window.removeEventListener('languagechange', update);
   }, [language]);
 

@@ -1,3 +1,4 @@
+import { PAGE_PATHS } from '../constants/pages';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStorageStore } from '../stores/storage';
@@ -114,7 +115,7 @@ export default function StorageIndicator() {
             )}
           </div>
           <Link
-            to="/settings?section=data"
+            to={`${PAGE_PATHS.settings}?section=data`}
             onClick={() => setOpen(false)}
             className="text-focus underline"
           >

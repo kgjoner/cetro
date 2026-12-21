@@ -145,7 +145,7 @@ export default function WorkBoard() {
 
         {!loading && boardItems.length === 0 && !loadError && (
           <div className="absolute left-1/2 top-[39%] z-10 flex w-[min(19.375rem,80%)] -translate-x-1/2 -translate-y-[35%] flex-col items-center gap-2 rounded-xl border border-border bg-surface p-6 text-center">
-            <span className="mb-1 grid size-10 place-items-center rounded-lg bg-action-soft text-action [&_svg]:size-6">
+            <span className="mb-1 grid size-10 place-items-center rounded-lg bg-focus-soft text-focus [&_svg]:size-6">
               <BoardIcon />
             </span>
             <strong className="text-body">
