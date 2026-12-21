@@ -9,8 +9,8 @@ if (!inputRoot || !outputRoot || !version || !notesPath || !repository) {
 }
 
 const platformPatterns = {
-  linux: '.AppImage.tar.gz',
-  windows: '.exe.zip',
+  linux: '.AppImage',
+  windows: '.exe',
   macos: '.app.tar.gz',
 };
 
