@@ -196,7 +196,7 @@ export default function WorkBoard() {
             </span>
             <BaseButton
               type="button"
-              variant="secondary"
+              variant="neutral"
               onClick={() =>
                 parentId !== null ? setParentId(null) : openCreate()
               }
