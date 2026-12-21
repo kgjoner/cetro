@@ -41,7 +41,13 @@ type ItemState = {
   moveItem: (id: number, status: ItemStatus) => Promise<void>;
   setDraggedId: (id: number | null) => void;
   dismissError: () => void;
+  parentChanges: ParentChange[];
+  applyParentChanges: (saved: SavedItem) => void;
+  dismissParentChanges: () => void;
 };
+
+type ParentChange = { id: number; title: string; status: ItemStatus };
+type SavedItem = Item & { autoChangedParents?: ParentChange[] };
 
 let loadRequest = 0;
 let panelSession = 0;
@@ -177,10 +183,11 @@ export const useItemStore = create<ItemState>((set, get) => ({
     const status = WORKFLOWS[type].includes(panel.item.status) ? panel.item.status : 'Backlog';
     set({ saving: true, loadError: null });
     try {
-      const saved = await invoke<Item>('update_item', {
+      const saved = await invoke<SavedItem>('update_item', {
         id: panel.item.id,
         input: { ...itemToInput(panel.item), type, status },
       });
+      get().applyParentChanges(saved);
       set((state) => ({
         items: [
           ...state.items.filter((item) => item.id !== saved.id),
@@ -223,11 +230,12 @@ export const useItemStore = create<ItemState>((set, get) => ({
     try {
       const saved =
         snapshot.kind === 'create'
-          ? await invoke<Item>('create_item', { input: submittedInput })
-          : await invoke<Item>('update_item', {
+          ? await invoke<SavedItem>('create_item', { input: submittedInput })
+          : await invoke<SavedItem>('update_item', {
               id: snapshot.item.id,
               input: submittedInput,
             });
+      get().applyParentChanges(saved);
 
       if (get().activeType === saved.type) {
         set((state) => ({
@@ -286,10 +294,11 @@ export const useItemStore = create<ItemState>((set, get) => ({
           : state.panel,
     }));
     try {
-      const updated = await invoke<Item>('update_item', {
+      const updated = await invoke<SavedItem>('update_item', {
         id,
         input: { ...itemToInput(original), status },
       });
+      get().applyParentChanges(updated);
       set((state) => ({
         items: state.items
           .map((item) => (item.id === id ? updated : item))
@@ -333,4 +342,28 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
   setDraggedId: (id) => set({ draggedId: id }),
   dismissError: () => set({ loadError: null }),
+  parentChanges: [],
+  dismissParentChanges: () => set({ parentChanges: [] }),
+  applyParentChanges: (saved) => {
+    const changes = saved.autoChangedParents;
+    if (!changes?.length) return;
+    set((state) => {
+      const apply = (item: Item): Item => {
+        const change = changes.find((entry) => entry.id === item.id);
+        return change ? { ...item, status: change.status, completedAt: null, updatedAt: saved.updatedAt } : item;
+      };
+      const panel = state.panel;
+      const change = panel?.kind === 'edit' ? changes.find((entry) => entry.id === panel.item.id) : undefined;
+      return {
+        parentChanges: changes,
+        items: state.items.map(apply),
+        allItems: state.allItems.map(apply),
+        completedItems: state.completedItems.filter((item) => !changes.some((entry) => entry.id === item.id)),
+        panel: panel?.kind === 'edit' && change
+          ? { ...panel, item: apply(panel.item), input: panel.input.status === panel.item.status
+              ? { ...panel.input, status: change.status } : panel.input }
+          : panel,
+      };
+    });
+  },
 }));

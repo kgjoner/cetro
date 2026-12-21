@@ -99,6 +99,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     Backlog: 'Incubação',
     'To Do': 'Pendências',
     Refinement: 'Refinamento',
+    'Parent statuses were updated automatically.': 'Os status dos itens superiores foram atualizados automaticamente.',
+    'Finish or cancel all child items before marking this item Done or Canceled.': 'Conclua ou cancele todos os itens filhos antes de concluir ou cancelar este item.',
     Active: 'Ativo',
     Suspended: 'Suspenso',
     Execution: 'Execução',
@@ -300,6 +302,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     Backlog: 'Pendiente',
     'To Do': 'Por hacer',
     Refinement: 'Refinamiento',
+    'Parent statuses were updated automatically.': 'Los estados de los elementos superiores se actualizaron automáticamente.',
+    'Finish or cancel all child items before marking this item Done or Canceled.': 'Completa o cancela todos los elementos hijos antes de completar o cancelar este elemento.',
     Active: 'Activo',
     Suspended: 'Suspendido',
     Execution: 'Ejecución',
@@ -507,10 +511,10 @@ export function translateError(language: Language, message: string) {
   ]) {
     if (message.startsWith(prefix))
       return translate(language, `${prefix.trimEnd()} {error}`, {
-        error: message.slice(prefix.length),
+        error: translate(language, message.slice(prefix.length)),
       });
   }
-  return message;
+  return translate(language, message);
 }
 
 export { languageNames };

@@ -14,8 +14,6 @@ export default function ItemTypeMenu() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [selected, setSelected] = useState<ItemType>('Task');
-  const [failed, setFailed] = useState(false);
-  const error = useItemStore((state) => state.loadError);
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -90,7 +88,6 @@ export default function ItemTypeMenu() {
             role="menuitem"
             className="w-full rounded px-3 py-2 text-left text-label hover:bg-surface-low"
             onClick={() => {
-              setFailed(false);
               setSelected(panel.input.type);
               setMenuOpen(false);
               setModalOpen(true);
@@ -124,7 +121,6 @@ export default function ItemTypeMenu() {
         {!WORKFLOWS[selected].includes(panel.kind === 'edit' ? panel.item.status : panel.input.status) && (
           <p className="mt-3 text-label text-muted">{t('Changing type will reset the status to Backlog.')}</p>
         )}
-        {failed && <p role="alert" className="mt-3 text-label text-muted">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" className="rounded-md border border-border px-3 py-2" onClick={closeModal}>{t('Cancel')}</button>
           <button
@@ -133,7 +129,7 @@ export default function ItemTypeMenu() {
             className="rounded-md bg-action px-3 py-2 text-white disabled:opacity-55"
             onClick={async () => {
               if (await changeType(selected)) closeModal();
-              else setFailed(true);
+
             }}
           >
             {t('OK')}
