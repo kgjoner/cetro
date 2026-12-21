@@ -129,6 +129,10 @@ impl FromStr for ItemPriority {
 }
 
 impl ItemStatus {
+    fn is_terminal(self) -> bool {
+        matches!(self, Self::Done | Self::Canceled)
+    }
+
     fn as_str(self) -> &'static str {
         match self {
             Self::Backlog => "Backlog",
@@ -181,9 +185,19 @@ struct Item {
     created_at: String,
     updated_at: String,
     completed_at: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    auto_changed_parents: Vec<ChangedParent>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangedParent {
+    id: i64,
+    title: String,
+    status: ItemStatus,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ItemInput {
     #[serde(rename = "type")]
