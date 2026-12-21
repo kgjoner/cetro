@@ -7,6 +7,7 @@ use std::{
 };
 
 const DATABASE: &str = "cetro.sqlite3";
+const BACKUP_LIMIT: usize = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -110,6 +111,44 @@ fn open(dir: &Path) -> Result<Repository, AppError> {
     let connection = Connection::open(dir.join(DATABASE))?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     Repository::initialize(connection)
+}
+
+// Only remove recognizable snapshot folders containing exactly the database.
+fn trim_backups(dir: &Path, active_data_dir: &Path) -> Result<(), AppError> {
+    let mut backups = Vec::new();
+    for entry in fs::read_dir(dir).map_err(io_error)? {
+        let entry = entry.map_err(io_error)?;
+        if !entry.file_type().map_err(io_error)?.is_dir() || entry.path() == active_data_dir {
+            continue;
+        }
+        let name = entry.file_name();
+        let Some(timestamp) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("cetro-backup-"))
+            .and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value >= 0 && name.to_str() == Some(&format!("cetro-backup-{value}")))
+        else {
+            continue;
+        };
+        let contents = fs::read_dir(entry.path())
+            .map_err(io_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(io_error)?;
+        if contents.len() == 1
+            && contents[0].file_name() == DATABASE
+            && contents[0].file_type().map_err(io_error)?.is_file()
+            && existing_database(&entry.path()).unwrap_or(false)
+        {
+            backups.push((timestamp, entry.path()));
+        }
+    }
+    backups.sort_by_key(|(timestamp, _)| *timestamp);
+    let excess = backups.len().saturating_sub(BACKUP_LIMIT);
+    for (_, folder) in backups.into_iter().take(excess) {
+        fs::remove_file(folder.join(DATABASE)).map_err(io_error)?;
+        fs::remove_dir(folder).map_err(io_error)?;
+    }
+    Ok(())
 }
 
 impl Storage {
@@ -227,6 +266,9 @@ impl Storage {
         if let Some(last) = self.config.last_backup {
             let elapsed = now.saturating_sub(last);
             if elapsed < 900 || (!dirty && elapsed < 86400) {
+                if dir.exists() {
+                    trim_backups(dir, &self.config.data_dir)?;
+                }
                 return Ok(());
             }
         }
@@ -238,7 +280,11 @@ impl Storage {
         }
         let folder = dir.join(format!("cetro-backup-{now}"));
         fs::create_dir(&folder).map_err(io_error)?;
-        repository.snapshot(&folder.join(DATABASE))?;
+        if let Err(error) = repository.snapshot(&folder.join(DATABASE)) {
+            let _ = fs::remove_file(folder.join(DATABASE));
+            let _ = fs::remove_dir(&folder);
+            return Err(error);
+        }
         let config = Config {
             data_dir: self.config.data_dir.clone(),
             backup_dir: self.config.backup_dir.clone(),
@@ -246,7 +292,7 @@ impl Storage {
         };
         self.save(&config)?;
         self.config = config;
-        Ok(())
+        trim_backups(&dir, &self.config.data_dir)
     }
 }
 
@@ -327,6 +373,35 @@ mod tests {
         assert_eq!(snapshot.retention_period().unwrap(), "month");
         storage.set_backup(None).unwrap();
         assert!(storage.info().backup_dir.is_none());
+    }
+
+    #[test]
+    fn retains_five_recent_backups_without_removing_unrelated_or_active_folders() {
+        let fixture = Fixture::new();
+        let (mut storage, repository) = Storage::start(fixture.0.join("default")).unwrap();
+        let backup = fixture.0.join("backup");
+        storage.set_backup(Some(&backup)).unwrap();
+        let unrelated = backup.join("cetro-backup-1");
+        fs::create_dir(&unrelated).unwrap();
+        fs::write(unrelated.join("notes.txt"), "keep").unwrap();
+        for index in 0..8 {
+            storage
+                .backup(&repository, 1000 + index * 900, true)
+                .unwrap();
+        }
+        assert!(!backup.join("cetro-backup-1000").exists());
+        assert!(!backup.join("cetro-backup-1900").exists());
+        assert!(!backup.join("cetro-backup-2800").exists());
+        for index in 3..8 {
+            assert!(backup
+                .join(format!("cetro-backup-{}", 1000 + index * 900))
+                .join(DATABASE)
+                .exists());
+        }
+        assert!(unrelated.join("notes.txt").exists());
+        let active = backup.join("cetro-backup-3700");
+        trim_backups(&backup, &active).unwrap();
+        assert!(active.join(DATABASE).exists());
     }
 
     #[test]

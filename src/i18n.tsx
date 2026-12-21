@@ -57,8 +57,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Data storage': 'Armazenamento de dados',
     'Data folder': 'Pasta de dados',
     'Backup folder': 'Pasta de backup',
-    'Optional. Backups run automatically while Cetro is open.':
-      'Opcional. Os backups são automáticos enquanto o Cetro estiver aberto.',
+    'Optional. Cetro keeps the five most recent automatic backups.':
+      'Opcional. O Cetro mantém os cinco backups automáticos mais recentes.',
     'No backup folder selected': 'Nenhuma pasta de backup selecionada',
     'Change data folder': 'Alterar pasta de dados',
     'This folder already contains a Cetro database. Load it to continue.':
@@ -259,8 +259,8 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
     'Data storage': 'Almacenamiento de datos',
     'Data folder': 'Carpeta de datos',
     'Backup folder': 'Carpeta de respaldo',
-    'Optional. Backups run automatically while Cetro is open.':
-      'Opcional. Los respaldos son automáticos mientras Cetro esté abierto.',
+    'Optional. Cetro keeps the five most recent automatic backups.':
+      'Opcional. Cetro conserva los cinco respaldos automáticos más recientes.',
     'No backup folder selected':
       'No se ha seleccionado una carpeta de respaldo',
     'Change data folder': 'Cambiar carpeta de datos',

@@ -91,7 +91,7 @@ export default function DataSettings() {
               kind: 'backup',
               title: 'Backup folder',
               description:
-                'Optional. Backups run automatically while Cetro is open.',
+                'Optional. Cetro keeps the five most recent automatic backups.',
               path: info?.backupDir,
             },
           ] as const
