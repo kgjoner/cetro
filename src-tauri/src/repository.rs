@@ -8,7 +8,9 @@ pub(crate) struct Repository {
 
 impl Repository {
     pub(crate) fn snapshot(&self, path: &std::path::Path) -> Result<(), AppError> {
-        let path = path.to_str().ok_or_else(|| AppError::Invalid("The path must be valid Unicode.".into()))?;
+        let path = path
+            .to_str()
+            .ok_or_else(|| AppError::Invalid("The path must be valid Unicode.".into()))?;
         self.connection.execute("VACUUM INTO ?1", [path])?;
         Ok(())
     }
@@ -19,7 +21,9 @@ impl Repository {
             connection.execute_batch(include_str!("../migrations/001_create_items.sql"))?;
         }
         if version < 2 {
-            connection.execute_batch(include_str!("../migrations/002_completed_items_and_preferences.sql"))?;
+            connection.execute_batch(include_str!(
+                "../migrations/002_completed_items_and_preferences.sql"
+            ))?;
         }
         if version < 3 {
             connection.execute_batch(include_str!("../migrations/003_item_priority.sql"))?;
@@ -99,21 +103,30 @@ impl Repository {
     fn validate_hierarchy(&self, id: Option<i64>, input: &ItemInput) -> Result<(), AppError> {
         if let Some(parent_id) = input.parent_id {
             if Some(parent_id) == id {
-                return Err(AppError::Invalid("An item cannot be its own parent.".into()));
+                return Err(AppError::Invalid(
+                    "An item cannot be its own parent.".into(),
+                ));
             }
-            let parent = self.get_item(parent_id)?
+            let parent = self
+                .get_item(parent_id)?
                 .ok_or_else(|| AppError::Invalid("The parent item does not exist.".into()))?;
             if parent.item_type.rank() >= input.item_type.rank() {
-                return Err(AppError::Invalid("The parent must have a higher item type.".into()));
+                return Err(AppError::Invalid(
+                    "The parent must have a higher item type.".into(),
+                ));
             }
         }
         if let Some(id) = id {
-            let mut statement = self.connection.prepare("SELECT item_type FROM items WHERE parent_id = ?1")?;
+            let mut statement = self
+                .connection
+                .prepare("SELECT item_type FROM items WHERE parent_id = ?1")?;
             let children = statement.query_map([id], |row| row.get::<_, String>(0))?;
             for child in children {
                 let child_type = child?.parse::<ItemType>()?;
                 if input.item_type.rank() >= child_type.rank() {
-                    return Err(AppError::Invalid("The item type must be higher than its children's types.".into()));
+                    return Err(AppError::Invalid(
+                        "The item type must be higher than its children's types.".into(),
+                    ));
                 }
             }
         }
@@ -130,11 +143,13 @@ impl Repository {
     }
 
     pub(crate) fn retention_period(&self) -> Result<String, AppError> {
-        self.connection.query_row(
-            "SELECT value FROM preferences WHERE key = 'done_retention_period'",
-            [],
-            |row| row.get(0),
-        ).map_err(AppError::from)
+        self.connection
+            .query_row(
+                "SELECT value FROM preferences WHERE key = 'done_retention_period'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(AppError::from)
     }
 
     pub(crate) fn set_retention_period(&self, period: &str) -> Result<(), AppError> {
@@ -165,7 +180,11 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         created_at: row.get(8)?,
         updated_at: row.get(9)?,
         completed_at: row.get(10)?,
-        priority: row.get::<_, Option<String>>(11)?.map(|v| v.parse::<crate::ItemPriority>()).transpose().map_err(to_sql_error)?,
+        priority: row
+            .get::<_, Option<String>>(11)?
+            .map(|v| v.parse::<crate::ItemPriority>())
+            .transpose()
+            .map_err(to_sql_error)?,
         color: row.get(12)?,
         parent_id: row.get(13)?,
     })
@@ -234,11 +253,7 @@ mod tests {
         let created = repository
             .create_item(&original, "Prototype", "2026-12-13T12:00:00Z")
             .unwrap();
-        let mut changed = input(
-            ItemType::Project,
-            "First release",
-            ItemStatus::Active,
-        );
+        let mut changed = input(ItemType::Project, "First release", ItemStatus::Active);
         changed.description = "Ready to validate".into();
         changed.due_date = None;
 
@@ -270,11 +285,21 @@ mod tests {
         child.parent_id = Some(middle_item.id);
         repository.create_item(&child, "Task", "now").unwrap();
         middle.item_type = ItemType::Area;
-        assert!(repository.update_item(middle_item.id, &middle, "Project", "later").is_err());
+        assert!(repository
+            .update_item(middle_item.id, &middle, "Project", "later")
+            .is_err());
         middle.item_type = ItemType::Task;
-        assert!(repository.update_item(middle_item.id, &middle, "Project", "later").is_err());
+        assert!(repository
+            .update_item(middle_item.id, &middle, "Project", "later")
+            .is_err());
         middle.item_type = ItemType::Initiative;
-        assert_eq!(repository.update_item(middle_item.id, &middle, "Project", "later").unwrap().item_type, ItemType::Initiative);
+        assert_eq!(
+            repository
+                .update_item(middle_item.id, &middle, "Project", "later")
+                .unwrap()
+                .item_type,
+            ItemType::Initiative
+        );
     }
 
     #[test]
