@@ -374,3 +374,29 @@ test("shows only the statuses for each level and permits direct status changes",
     await page.getByRole("button", { name: "Close item details" }).click();
   }
 });
+
+test("select width stays stable and reselecting a level leaves the board loaded", async ({ page }) => {
+  const level = page.getByRole("combobox", { name: "Choose item level" });
+  await expect(page.getByText("No task items yet")).toBeVisible();
+  const width = (await level.boundingBox())!.width;
+  await level.click();
+  await page.getByRole("option", { name: "Initiative" }).click();
+  await expect(page.getByText("No initiative items yet")).toBeVisible();
+  expect((await level.boundingBox())!.width).toBe(width);
+  await level.click();
+  await page.getByRole("option", { name: "Initiative" }).click();
+  await expect(page.getByText("No initiative items yet")).toBeVisible();
+  await expect(page.getByLabel("Loading items")).toHaveCount(0);
+});
+
+test("scrolling settings keeps the navigation and header in place", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 480 });
+  await page.getByRole("link", { name: "Settings" }).click();
+  const header = page.getByText("Workspace", { exact: true });
+  const before = await header.boundingBox();
+  const content = page.locator("[data-main-content]");
+  await content.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await header.boundingBox()).toEqual(before);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
