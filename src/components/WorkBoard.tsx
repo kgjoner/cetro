@@ -7,6 +7,7 @@ import {
   byPriority,
   effectiveColor,
   hasAncestor,
+  hasInactiveParent,
   indexChildren,
 } from '../utils/item';
 
@@ -34,14 +35,32 @@ export default function WorkBoard() {
   const items = useItemStore((state) => state.items);
   const allItems = useItemStore((state) => state.allItems);
   const loadAllItems = useItemStore((state) => state.loadAllItems);
-  const [parentId, setParentId] = useState<number | null>(null);
+  const [parentId, setParentId] = useState<number | null>(() => {
+    const saved = localStorage.getItem('cetro-board-parent');
+    if (saved === null) return null;
+    const id = Number(saved);
+    return Number.isInteger(id) ? id : null;
+  });
   const [lean, setLean] = useState(
     () => localStorage.getItem('cetro-board-lean') === 'true',
+  );
+  const [hideInactive, setHideInactive] = useState(
+    () => localStorage.getItem('cetro-board-hide-inactive') === 'true',
   );
   const toggleLean = () => {
     const next = !lean;
     setLean(next);
     localStorage.setItem('cetro-board-lean', String(next));
+  };
+  const toggleHideInactive = () => {
+    const next = !hideInactive;
+    setHideInactive(next);
+    localStorage.setItem('cetro-board-hide-inactive', String(next));
+  };
+  const changeParent = (id: number | null) => {
+    setParentId(id);
+    if (id === null) localStorage.removeItem('cetro-board-parent');
+    else localStorage.setItem('cetro-board-parent', String(id));
   };
   const retentionPeriod = useItemStore((state) => state.retentionPeriod);
   const itemsType = useItemStore((state) => state.itemsType);
@@ -85,11 +104,17 @@ export default function WorkBoard() {
         (item.completedAt !== null &&
           Date.parse(item.completedAt) >= doneCutoff)),
   );
+  const hiddenItemsCount = hideInactive
+    ? boardItems.filter((item) => hasInactiveParent(item, itemsById)).length
+    : 0;
+  const visibleBoardItems = hideInactive
+    ? boardItems.filter((item) => !hasInactiveParent(item, itemsById))
+    : boardItems;
 
   const itemsByStatus = Object.fromEntries(
     boardStatuses(activeType).map((status) => [
       status,
-      boardItems.filter((item) => item.status === status).sort(byPriority),
+      visibleBoardItems.filter((item) => item.status === status).sort(byPriority),
     ]),
   ) as Record<ItemStatus, Item[]>;
 
@@ -98,11 +123,14 @@ export default function WorkBoard() {
       <WorkBoardHeader />
 
       <WorkBoardToolBar
-        itemsCount={boardItems.length}
+        itemsCount={visibleBoardItems.length}
+        hiddenItemsCount={hiddenItemsCount}
         parentId={parentId}
-        onParentChange={setParentId}
+        onParentChange={changeParent}
         lean={lean}
         onToggleLean={toggleLean}
+        hideInactive={hideInactive}
+        onToggleHideInactive={toggleHideInactive}
       />
 
       <section
@@ -143,7 +171,7 @@ export default function WorkBoard() {
           </WorkBoardColumn>
         ))}
 
-        {!loading && boardItems.length === 0 && !loadError && (
+        {!loading && visibleBoardItems.length === 0 && !loadError && (
           <div className="absolute left-1/2 top-[39%] z-10 flex w-[min(19.375rem,80%)] -translate-x-1/2 -translate-y-[35%] flex-col items-center gap-2 rounded-xl border border-border bg-surface p-6 text-center">
             <span className="mb-1 grid size-10 place-items-center rounded-lg bg-focus-soft text-focus [&_svg]:size-6">
               <BoardIcon />
@@ -164,7 +192,7 @@ export default function WorkBoard() {
               type="button"
               variant="neutral"
               onClick={() =>
-                parentId !== null ? setParentId(null) : openCreate()
+                parentId !== null ? changeParent(null) : openCreate()
               }
             >
               {parentId === null && <PlusIcon />}

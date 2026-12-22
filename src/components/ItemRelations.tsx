@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 import { priorityRank, statusRank, typeRank } from '../utils/item';
 import ItemSearchSelect from './ItemSearchSelect';
 import ItemRow from './ItemRow';
+import ItemChildCombobox from './ItemChildCombobox';
 
 const compareChildren = (a: Item, b: Item) =>
   statusRank[a.status] - statusRank[b.status] ||
@@ -18,7 +19,6 @@ export default function ItemRelations({ item }: { item: Item | null }) {
   const loadAllItems = useItemStore((state) => state.loadAllItems);
   const updatePanel = useItemStore((state) => state.updatePanel);
   const openItem = useItemStore((state) => state.openItem);
-  const openCreate = useItemStore((state) => state.openCreate);
   const panel = useItemStore((state) => state.panel);
   const input = panel?.input;
   const [showAll, setShowAll] = useState(false);
@@ -136,13 +136,7 @@ export default function ItemRelations({ item }: { item: Item | null }) {
             </button>
           )}
           {item.type !== 'Task' && (
-            <button
-              type="button"
-              className="mt-3 block rounded-md border border-border px-3 py-2 text-label hover:bg-surface-low"
-              onClick={() => openCreate(item.id)}
-            >
-              {t('Add child')}
-            </button>
+            <ItemChildCombobox parent={item} />
           )}
         </div>
       )}

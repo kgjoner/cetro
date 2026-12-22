@@ -1,5 +1,5 @@
 import { STATUS_LABELS } from '../models/item';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   PRIORITIES,
   WORKFLOWS,
@@ -17,7 +17,7 @@ import DateField from './base/DateField';
 import TitleInput from './base/TitleInput';
 import MarkdownInput from './base/MarkdownInput';
 import SelectField from './base/SelectField';
-import { useI18n, translate } from '../i18n';
+import { useI18n } from '../i18n';
 import PriorityMark from './PriorityMark';
 import ItemBreadcrumb from './ItemBreadcrumb';
 import ItemRelations from './ItemRelations';
@@ -35,6 +35,8 @@ export default function ItemPanel() {
   const backPanel = useItemStore((state) => state.backPanel);
 
   const panelRef = useRef<HTMLElement>(null);
+  const discardDialogRef = useRef<HTMLDialogElement>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const isNew = panel?.kind === 'create';
   const titleId = `item-panel-${isNew ? 'new' : panel?.kind === 'edit' ? panel.item.id : 'new'}`;
   useEffect(() => {
@@ -46,7 +48,29 @@ export default function ItemPanel() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [confirmDiscard]);
+  useEffect(() => {
+    if (confirmDiscard && !discardDialogRef.current?.open) {
+      discardDialogRef.current?.showModal();
+    }
+  }, [confirmDiscard]);
+  function requestClosePanel() {
+    if (confirmDiscard) return;
+    const currentPanel = useItemStore.getState().panel;
+    if (currentPanel && isDirty(currentPanel)) {
+      setConfirmDiscard(true);
+    } else {
+      useItemStore.getState().dismissPanel();
+    }
+  }
+  function keepEditing() {
+    discardDialogRef.current?.close();
+  }
+  function discardChanges() {
+    discardDialogRef.current?.close();
+    setConfirmDiscard(false);
+    useItemStore.getState().dismissPanel();
+  }
   const update = (patch: Partial<ItemInput>) => updatePanel(patch);
   if (!panel) return null;
   const input = panel.input;
@@ -249,29 +273,32 @@ export default function ItemPanel() {
           </button>
         </footer>
       </aside>
+      <dialog
+        ref={discardDialogRef}
+        onCancel={(event) => {
+          event.preventDefault();
+          discardDialogRef.current?.close();
+          setConfirmDiscard(false);
+        }}
+        onClose={() => setConfirmDiscard(false)}
+        aria-labelledby="discard-changes-title"
+        className="m-auto max-w-md rounded-lg border border-border bg-surface p-6 text-font backdrop:bg-black/40"
+      >
+        <h3 id="discard-changes-title" className="font-semibold">
+          {t('Discard your unsaved changes?')}
+        </h3>
+        <p className="mt-3 text-label text-muted">
+          {t('Your changes have not been saved.')}
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <BaseButton type="button" variant="neutral" onClick={keepEditing}>
+            {t('Keep editing')}
+          </BaseButton>
+          <BaseButton type="button" variant="primary" onClick={discardChanges}>
+            {t('Discard changes')}
+          </BaseButton>
+        </div>
+      </dialog>
     </div>
   );
-}
-
-function requestClosePanel() {
-  const { panel, dismissPanel } = useItemStore.getState();
-  if (panel?.kind === 'create') {
-    dismissPanel();
-    return;
-  }
-  if (
-    panel &&
-    isDirty(panel) &&
-    !window.confirm(
-      translate(
-        document.documentElement.lang === 'pt-BR' ||
-          document.documentElement.lang === 'es'
-          ? document.documentElement.lang
-          : 'en',
-        'Discard your unsaved changes?',
-      ),
-    )
-  )
-    return;
-  dismissPanel();
 }

@@ -100,6 +100,43 @@ test("creates items at the selected level and keeps levels separate", async ({ p
   await expect(taskCard).toBeVisible();
 });
 
+test("starts a new board load with the Task level", async ({ page }) => {
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Goal" }).click();
+  await expect(page.getByLabel("Choose item level")).toContainText("Goal");
+
+  await page.reload();
+  await expect(page.getByLabel("Choose item level")).toContainText("Task");
+});
+
+test("confirms discard for dirty new and existing item panels", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  await page.getByLabel("Title").fill("Unsaved draft");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Discard your unsaved changes?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Unsaved draft");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "New item" }).first().click();
+  await page.getByLabel("Title").fill("Saved task");
+  await page.getByRole("button", { name: "Create item" }).click();
+  await page.getByRole("button", { name: "Close item details" }).click();
+
+  await page.getByRole("button", { name: /Saved task/ }).click();
+  await page.getByLabel("Title").fill("Edited task");
+  await page.getByRole("button", { name: "Close item details" }).click();
+  await expect(page.getByRole("heading", { name: "Discard your unsaved changes?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Edited task");
+  await page.getByRole("button", { name: "Close item details" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Saved task/ })).toBeVisible();
+});
+
 test("edits title, Markdown, status, and dates in the detail panel", async ({ page }) => {
   await page.getByRole("button", { name: "New item" }).first().click();
   await page.getByLabel("Title").fill("Draft the onboarding flow");
@@ -222,6 +259,96 @@ test("limits type choices by parent and children and cancels without saving", as
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("cetro-e2e-items") ?? "[]")[1].type)).toBe("Project");
 });
 
+test("hides items under inactive ancestors and restores toolbar state", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2026-12-18T12:00:00.000Z";
+    const items = [
+      { id: 1, type: "Goal", title: "Suspended goal", status: "Suspended", parentId: null },
+      { id: 2, type: "Task", title: "Hidden task", status: "To Do", parentId: 1 },
+      { id: 3, type: "Task", title: "Visible task", status: "To Do", parentId: null },
+    ].map((item) => ({
+      ...item, priority: null, color: null, description: "",
+      startDate: null, dueDate: null, targetDate: null,
+      createdAt: timestamp, updatedAt: timestamp, completedAt: null,
+    }));
+    localStorage.setItem("cetro-e2e-items", JSON.stringify(items));
+  });
+  await page.reload();
+
+  const hideButton = page.getByRole("button", { name: "Hide items under inactive parents" });
+  await hideButton.click();
+  await expect(hideButton).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Hidden task/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: /Visible task/ })).toBeVisible();
+  await expect(page.getByText("1 item", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 hidden", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(hideButton).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Hidden task/ })).toBeHidden();
+});
+
+test("toasts when a new item is created under an inactive ancestor", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2026-12-18T12:00:00.000Z";
+    localStorage.setItem("cetro-e2e-items", JSON.stringify([
+      { id: 1, type: "Goal", title: "Backlogged goal", status: "Backlog", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: null },
+    ]));
+  });
+  await page.reload();
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Goal" }).click();
+  await page.getByRole("button", { name: "Hide items under inactive parents" }).click();
+  await page.getByRole("button", { name: /Backlogged goal/ }).click();
+  await page.getByRole("button", { name: "Add child" }).click();
+  await page.getByRole("combobox", { name: "Add child" }).press("Enter");
+  await page.getByLabel("Title").fill("Hidden child");
+  await page.getByRole("button", { name: "Create item" }).click();
+  await expect(page.getByText("Created under an inactive parent - hidden by current filter")).toBeVisible();
+});
+
+test("attaches unparented children inline, supports undo, and prefills create title", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2026-12-18T12:00:00.000Z";
+    localStorage.setItem("cetro-e2e-items", JSON.stringify([
+      { id: 1, type: "Goal", title: "Plan 2027", status: "Active", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: null },
+      { id: 2, type: "Project", title: "Unparented project", status: "Backlog", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: null },
+    ]));
+  });
+  await page.reload();
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Goal" }).click();
+  await page.getByRole("button", { name: /Plan 2027/ }).click();
+
+  await page.getByRole("button", { name: "Add child" }).click();
+  const addChildInput = page.getByRole("combobox", { name: "Add child" });
+  await addChildInput.fill("Unparented");
+  await expect(page.getByRole("button", { name: /Unparented project/ })).toBeVisible();
+  await page.getByRole("button", { name: /Unparented project/ }).click();
+
+  await expect(page.getByRole("button", { name: /Unparented project/ }).first()).toBeVisible();
+  await expect(page.getByText("Added item #2")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: /Unparented project/ }).first()).toBeHidden();
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const items = JSON.parse(localStorage.getItem("cetro-e2e-items") ?? "[]");
+      return items.find((item: { id: number; parentId: number | null }) => item.id === 2)?.parentId ?? null;
+    }),
+  ).toBeNull();
+
+  await page.getByRole("button", { name: "Add child" }).click();
+  await addChildInput.fill("Write launch narrative");
+  await addChildInput.press("Enter");
+  await expect(page.getByLabel("Title")).toHaveValue("Write launch narrative");
+});
+
 test("filters the board by direct and indirect parents and clears the filter", async ({ page }) => {
   await page.evaluate(() => {
     const timestamp = "2026-12-18T12:00:00.000Z";
@@ -291,7 +418,7 @@ test("configures and disables backups from the top bar", async ({ page }) => {
   await page.reload();
   await expect(page.getByTitle("/backups/cetro")).toBeVisible();
   await page.getByRole("button", { name: "Change Backup folder" }).click();
-  await picker.getByRole("button", { name: "Disable backups" }).click();
+  await picker.getByRole("button", { name: "Disable" }).click();
   await expect(page.getByRole("button", { name: /cetro.*No backup set/ })).toBeVisible();
 });
 

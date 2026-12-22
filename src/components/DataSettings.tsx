@@ -129,7 +129,7 @@ export default function DataSettings() {
                   disabled={busy || opening}
                   onClick={() => void changeBackup(null)}
                 >
-                  {t('Disable backups')}
+                  {t('Disable')}
                 </BaseButton>
               )}
             </div>
