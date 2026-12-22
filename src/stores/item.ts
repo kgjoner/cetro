@@ -8,7 +8,7 @@ import {
   type ItemType,
 } from '../models/item';
 import { ITEM_TYPES, WORKFLOWS } from '../models/item';
-import { byCreation, inputsEqual, itemToInput } from '../utils/item';
+import { byCreation, inputsEqual, itemToInput, parentChainHasInactiveStatus } from '../utils/item';
 import type { PanelState } from '../models/ui-types';
 import { errorText } from '../utils/formatters';
 
@@ -44,6 +44,8 @@ type ItemState = {
   parentChanges: ParentChange[];
   applyParentChanges: (saved: SavedItem) => void;
   dismissParentChanges: () => void;
+  hiddenParentNotice: boolean;
+  dismissHiddenParentNotice: () => void;
 };
 
 type ParentChange = { id: number; title: string; status: ItemStatus };
@@ -51,6 +53,8 @@ type SavedItem = Item & { autoChangedParents?: ParentChange[] };
 
 let loadRequest = 0;
 let panelSession = 0;
+
+localStorage.removeItem('cetro-board-type');
 
 export const useItemStore = create<ItemState>((set, get) => ({
   completedItems: [],
@@ -226,7 +230,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
       dueDate: snapshot.input.dueDate == null ? null : String(snapshot.input.dueDate),
       targetDate: snapshot.input.targetDate == null ? null : String(snapshot.input.targetDate),
     };
-    set({ saving: true, loadError: null });
+    set({ saving: true, loadError: null, hiddenParentNotice: false });
     try {
       const saved =
         snapshot.kind === 'create'
@@ -235,6 +239,16 @@ export const useItemStore = create<ItemState>((set, get) => ({
               id: snapshot.item.id,
               input: submittedInput,
             });
+      if (
+        snapshot.kind === 'create'
+        && localStorage.getItem('cetro-board-hide-inactive') === 'true'
+        && parentChainHasInactiveStatus(
+          submittedInput.parentId,
+          new Map(get().allItems.map((item) => [item.id, item])),
+        )
+      ) {
+        set({ hiddenParentNotice: true });
+      }
       get().applyParentChanges(saved);
 
       if (get().activeType === saved.type) {
@@ -344,6 +358,8 @@ export const useItemStore = create<ItemState>((set, get) => ({
   dismissError: () => set({ loadError: null }),
   parentChanges: [],
   dismissParentChanges: () => set({ parentChanges: [] }),
+  hiddenParentNotice: false,
+  dismissHiddenParentNotice: () => set({ hiddenParentNotice: false }),
   applyParentChanges: (saved) => {
     const changes = saved.autoChangedParents;
     if (!changes?.length) return;

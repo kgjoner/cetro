@@ -43,8 +43,10 @@ function Toast({ kind, children, onDismiss }: {
 export default function ToastViewport({ panelOpen = false }: { panelOpen?: boolean }) {
   const error = useItemStore((state) => state.loadError);
   const changes = useItemStore((state) => state.parentChanges);
+  const hiddenParentNotice = useItemStore((state) => state.hiddenParentNotice);
   const dismissError = useItemStore((state) => state.dismissError);
   const dismissChanges = useItemStore((state) => state.dismissParentChanges);
+  const dismissHiddenParentNotice = useItemStore((state) => state.dismissHiddenParentNotice);
   const { t, language } = useI18n();
   const [portalTarget, setPortalTarget] = useState<Element>(() => document.body);
   useEffect(() => {
@@ -55,11 +57,14 @@ export default function ToastViewport({ panelOpen = false }: { panelOpen?: boole
     updateTarget();
     return () => observer.disconnect();
   }, []);
-  if (!error && !changes.length) return null;
+  if (!error && !changes.length && !hiddenParentNotice) return null;
   return createPortal(
     <div className={`toast-viewport pointer-events-none fixed right-4 z-50 grid w-[min(24rem,calc(100vw-2rem))] gap-3 ${panelOpen ? 'bottom-[5.25rem]' : 'bottom-4'}`}>
       {error && <Toast key={error} kind="error" onDismiss={dismissError}>
         {translateError(language, error)}
+      </Toast>}
+      {hiddenParentNotice && <Toast key="inactive-parent-hidden" kind="info" onDismiss={dismissHiddenParentNotice}>
+        {t('Created under an inactive parent - hidden by current filter')}
       </Toast>}
       {!!changes.length && <Toast key={changes.map(change => `${change.id}:${change.status}`).join(',')} kind="info" onDismiss={dismissChanges}>
         <p className="font-semibold">{t('Parent statuses were updated automatically.')}</p>

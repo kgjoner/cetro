@@ -121,6 +121,10 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
       'Crie um item para começar a organizar este nível.',
     'Color inherited from parent.': 'Cor herdada do item superior.',
     'Lean cards': 'Cartões compactos',
+    'Hide items under inactive parents': 'Ocultar itens sob itens superiores inativos',
+    hidden: 'ocultos',
+    'Created under an inactive parent - hidden by current filter':
+      'Criado sob um item superior inativo - oculto pelo filtro atual',
     'No due date': 'Sem prazo',
     'Close item details': 'Fechar detalhes do item',
     'Item title': 'Título do item',
@@ -328,6 +332,10 @@ const dictionaries: Record<Exclude<Language, 'en'>, Record<string, string>> = {
       'Crea un elemento para empezar a organizar este nivel.',
     'Color inherited from parent.': 'Color heredado del elemento superior.',
     'Lean cards': 'Tarjetas compactas',
+    'Hide items under inactive parents': 'Ocultar elementos bajo elementos superiores inactivos',
+    hidden: 'ocultos',
+    'Created under an inactive parent - hidden by current filter':
+      'Creado bajo un elemento superior inactivo - oculto por el filtro actual',
     'No due date': 'Sin fecha límite',
     'Close item details': 'Cerrar detalles del elemento',
     'Item title': 'Título del elemento',

@@ -68,6 +68,38 @@ export function hasAncestor(item: Item, ancestorId: number, itemsById: ReadonlyM
   return false;
 }
 
+export function hasInactiveParent(item: Item, itemsById: ReadonlyMap<number, Item>): boolean {
+  const visited = new Set<number>([item.id]);
+  let parentId = item.parentId;
+  while (parentId !== null && !visited.has(parentId)) {
+    const parent = itemsById.get(parentId);
+    if (!parent) return false;
+    if (parent.status === "Backlog" || parent.status === "Suspended" ||
+      parent.status === "Done" || parent.status === "Canceled") return true;
+    visited.add(parentId);
+    parentId = parent.parentId;
+  }
+  return false;
+}
+
+export function parentChainHasInactiveStatus(
+  parentId: number | null,
+  itemsById: ReadonlyMap<number, Item>,
+): boolean {
+  if (parentId === null) return false;
+  const visited = new Set<number>();
+  let currentId: number | null = parentId;
+  while (currentId !== null && !visited.has(currentId)) {
+    const item = itemsById.get(currentId);
+    if (!item) return false;
+    if (item.status === "Backlog" || item.status === "Suspended" ||
+      item.status === "Done" || item.status === "Canceled") return true;
+    visited.add(currentId);
+    currentId = item.parentId;
+  }
+  return false;
+}
+
 export function effectiveColor(item: Item, itemsById: ReadonlyMap<number, Item>): string | null {
   const visited = new Set<number>();
   let current: Item | undefined = item;

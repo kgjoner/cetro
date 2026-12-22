@@ -100,6 +100,15 @@ test("creates items at the selected level and keeps levels separate", async ({ p
   await expect(taskCard).toBeVisible();
 });
 
+test("starts a new board load with the Task level", async ({ page }) => {
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Goal" }).click();
+  await expect(page.getByLabel("Choose item level")).toContainText("Goal");
+
+  await page.reload();
+  await expect(page.getByLabel("Choose item level")).toContainText("Task");
+});
+
 test("confirms discard for dirty new and existing item panels", async ({ page }) => {
   await page.getByRole("button", { name: "New item" }).first().click();
   await page.getByLabel("Title").fill("Unsaved draft");
@@ -248,6 +257,55 @@ test("limits type choices by parent and children and cancels without saving", as
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("cetro-e2e-items") ?? "[]")[1].type)).toBe("Project");
+});
+
+test("hides items under inactive ancestors and restores toolbar state", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2026-12-18T12:00:00.000Z";
+    const items = [
+      { id: 1, type: "Goal", title: "Suspended goal", status: "Suspended", parentId: null },
+      { id: 2, type: "Task", title: "Hidden task", status: "To Do", parentId: 1 },
+      { id: 3, type: "Task", title: "Visible task", status: "To Do", parentId: null },
+    ].map((item) => ({
+      ...item, priority: null, color: null, description: "",
+      startDate: null, dueDate: null, targetDate: null,
+      createdAt: timestamp, updatedAt: timestamp, completedAt: null,
+    }));
+    localStorage.setItem("cetro-e2e-items", JSON.stringify(items));
+  });
+  await page.reload();
+
+  const hideButton = page.getByRole("button", { name: "Hide items under inactive parents" });
+  await hideButton.click();
+  await expect(hideButton).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Hidden task/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: /Visible task/ })).toBeVisible();
+  await expect(page.getByText("1 item", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 hidden", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(hideButton).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Hidden task/ })).toBeHidden();
+});
+
+test("toasts when a new item is created under an inactive ancestor", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2026-12-18T12:00:00.000Z";
+    localStorage.setItem("cetro-e2e-items", JSON.stringify([
+      { id: 1, type: "Goal", title: "Backlogged goal", status: "Backlog", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: null },
+    ]));
+  });
+  await page.reload();
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Goal" }).click();
+  await page.getByRole("button", { name: "Hide items under inactive parents" }).click();
+  await page.getByRole("button", { name: /Backlogged goal/ }).click();
+  await page.getByRole("button", { name: "Add child" }).click();
+  await page.getByLabel("Title").fill("Hidden child");
+  await page.getByRole("button", { name: "Create item" }).click();
+  await expect(page.getByText("Created under an inactive parent - hidden by current filter")).toBeVisible();
 });
 
 test("filters the board by direct and indirect parents and clears the filter", async ({ page }) => {
