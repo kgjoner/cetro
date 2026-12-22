@@ -303,9 +303,50 @@ test("toasts when a new item is created under an inactive ancestor", async ({ pa
   await page.getByRole("button", { name: "Hide items under inactive parents" }).click();
   await page.getByRole("button", { name: /Backlogged goal/ }).click();
   await page.getByRole("button", { name: "Add child" }).click();
+  await page.getByRole("combobox", { name: "Add child" }).press("Enter");
   await page.getByLabel("Title").fill("Hidden child");
   await page.getByRole("button", { name: "Create item" }).click();
   await expect(page.getByText("Created under an inactive parent - hidden by current filter")).toBeVisible();
+});
+
+test("attaches unparented children inline, supports undo, and prefills create title", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2026-12-18T12:00:00.000Z";
+    localStorage.setItem("cetro-e2e-items", JSON.stringify([
+      { id: 1, type: "Goal", title: "Plan 2027", status: "Active", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: null },
+      { id: 2, type: "Project", title: "Unparented project", status: "Backlog", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: null },
+    ]));
+  });
+  await page.reload();
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Goal" }).click();
+  await page.getByRole("button", { name: /Plan 2027/ }).click();
+
+  await page.getByRole("button", { name: "Add child" }).click();
+  const addChildInput = page.getByRole("combobox", { name: "Add child" });
+  await addChildInput.fill("Unparented");
+  await expect(page.getByRole("button", { name: /Unparented project/ })).toBeVisible();
+  await page.getByRole("button", { name: /Unparented project/ }).click();
+
+  await expect(page.getByRole("button", { name: /Unparented project/ }).first()).toBeVisible();
+  await expect(page.getByText("Added item #2")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: /Unparented project/ }).first()).toBeHidden();
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const items = JSON.parse(localStorage.getItem("cetro-e2e-items") ?? "[]");
+      return items.find((item: { id: number; parentId: number | null }) => item.id === 2)?.parentId ?? null;
+    }),
+  ).toBeNull();
+
+  await page.getByRole("button", { name: "Add child" }).click();
+  await addChildInput.fill("Write launch narrative");
+  await addChildInput.press("Enter");
+  await expect(page.getByLabel("Title")).toHaveValue("Write launch narrative");
 });
 
 test("filters the board by direct and indirect parents and clears the filter", async ({ page }) => {

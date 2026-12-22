@@ -8,7 +8,12 @@ import {
   type ItemType,
 } from '../models/item';
 import { ITEM_TYPES, WORKFLOWS } from '../models/item';
-import { byCreation, inputsEqual, itemToInput, parentChainHasInactiveStatus } from '../utils/item';
+import {
+  byCreation,
+  inputsEqual,
+  itemToInput,
+  parentChainHasInactiveStatus,
+} from '../utils/item';
 import type { PanelState } from '../models/ui-types';
 import { errorText } from '../utils/formatters';
 
@@ -31,7 +36,7 @@ type ItemState = {
   loadCompletedItems: () => Promise<void>;
   loadRetentionPeriod: () => Promise<void>;
   setRetentionPeriod: (period: string) => Promise<void>;
-  openCreate: (parentId?: number | null) => void;
+  openCreate: (parentId?: number | null, title?: string) => void;
   openItem: (id: number) => void;
   backPanel: () => void;
   updatePanel: (patch: Partial<ItemInput>) => void;
@@ -46,9 +51,19 @@ type ItemState = {
   dismissParentChanges: () => void;
   hiddenParentNotice: boolean;
   dismissHiddenParentNotice: () => void;
+  childAttachToast: ChildAttachToast | null;
+  dismissChildAttachToast: () => void;
+  attachExistingChild: (id: number, parentId: number) => Promise<boolean>;
+  undoAttachExistingChild: (id: number) => Promise<void>;
 };
 
 type ParentChange = { id: number; title: string; status: ItemStatus };
+type ChildAttachToast = {
+  id: number;
+  title: string;
+  parentStatus: ItemStatus;
+  token: number;
+};
 type SavedItem = Item & { autoChangedParents?: ParentChange[] };
 
 let loadRequest = 0;
@@ -69,19 +84,29 @@ export const useItemStore = create<ItemState>((set, get) => ({
   panel: null,
   panelHistory: [],
   saving: false,
+  childAttachToast: null,
 
   setActiveType: (type) =>
-    set((state) => state.activeType === type
-      ? state
-      : { activeType: type, loading: true, loadError: null }),
-
+    set((state) =>
+      state.activeType === type
+        ? state
+        : { activeType: type, loading: true, loadError: null },
+    ),
 
   loadCompletedItems: async () => {
     try {
-      const results = await Promise.all(ITEM_TYPES.map((itemType) =>
-        invoke<Item[]>('list_items', { itemType }),
-      ));
-      set({ completedItems: results.flat().filter((item) => item.status === 'Done' || item.status === 'Canceled') });
+      const results = await Promise.all(
+        ITEM_TYPES.map((itemType) =>
+          invoke<Item[]>('list_items', { itemType }),
+        ),
+      );
+      set({
+        completedItems: results
+          .flat()
+          .filter(
+            (item) => item.status === 'Done' || item.status === 'Canceled',
+          ),
+      });
     } catch (error) {
       set({ loadError: errorText(error) });
     }
@@ -102,7 +127,10 @@ export const useItemStore = create<ItemState>((set, get) => ({
     try {
       await invoke('set_retention_period', { period });
     } catch (error) {
-      set({ retentionPeriod: previous, loadError: `Could not save setting: ${errorText(error)}` });
+      set({
+        retentionPeriod: previous,
+        loadError: `Could not save setting: ${errorText(error)}`,
+      });
     }
   },
 
@@ -124,38 +152,63 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
   loadAllItems: async () => {
     try {
-      const results = await Promise.all(ITEM_TYPES.map((itemType) =>
-        invoke<Item[]>('list_items', { itemType }),
-      ));
+      const results = await Promise.all(
+        ITEM_TYPES.map((itemType) =>
+          invoke<Item[]>('list_items', { itemType }),
+        ),
+      );
       set({ allItems: results.flat() });
     } catch (error) {
       set({ loadError: errorText(error) });
     }
   },
 
-  openCreate: (parentId = null) => {
+  openCreate: (parentId = null, title = '') => {
     panelSession += 1;
     const current = get().panel;
-    const parent = parentId === null ? undefined : get().allItems.find((item) => item.id === parentId);
-    const childType = parent ? ITEM_TYPES[ITEM_TYPES.indexOf(parent.type) + 1] : undefined;
-    set((state) => ({ panelHistory: parentId !== null && current ? [...state.panelHistory, current] : [], panel: { kind: 'create', input: { ...EMPTY_ITEM(childType ?? get().activeType), parentId } } }));
+    const parent =
+      parentId === null
+        ? undefined
+        : get().allItems.find((item) => item.id === parentId);
+    const childType = parent
+      ? ITEM_TYPES[ITEM_TYPES.indexOf(parent.type) + 1]
+      : undefined;
+    set((state) => ({
+      panelHistory:
+        parentId !== null && current ? [...state.panelHistory, current] : [],
+      panel: {
+        kind: 'create',
+        input: {
+          ...EMPTY_ITEM(childType ?? get().activeType),
+          parentId,
+          title: title.trim(),
+        },
+      },
+    }));
   },
 
   openItem: (id) => {
-    const item = get().allItems.find((candidate) => candidate.id === id)
-      ?? get().items.find((candidate) => candidate.id === id)
-      ?? get().completedItems.find((candidate) => candidate.id === id);
+    const item =
+      get().allItems.find((candidate) => candidate.id === id) ??
+      get().items.find((candidate) => candidate.id === id) ??
+      get().completedItems.find((candidate) => candidate.id === id);
     if (!item) return;
     panelSession += 1;
     const current = get().panel;
-    set((state) => ({ panelHistory: current ? [...state.panelHistory, current] : [], panel: { kind: 'edit', item, input: itemToInput(item) } }));
+    set((state) => ({
+      panelHistory: current ? [...state.panelHistory, current] : [],
+      panel: { kind: 'edit', item, input: itemToInput(item) },
+    }));
   },
 
   backPanel: () => {
     const history = get().panelHistory;
     if (!history.length) return;
     panelSession += 1;
-    set({ panel: history[history.length - 1], panelHistory: history.slice(0, -1) });
+    set({
+      panel: history[history.length - 1],
+      panelHistory: history.slice(0, -1),
+    });
   },
 
   updatePanel: (patch) =>
@@ -179,12 +232,16 @@ export const useItemStore = create<ItemState>((set, get) => ({
     const panel = get().panel;
     if (!panel || get().saving) return false;
     if (panel.kind === 'create') {
-      const status = WORKFLOWS[type].includes(panel.input.status) ? panel.input.status : 'Backlog';
+      const status = WORKFLOWS[type].includes(panel.input.status)
+        ? panel.input.status
+        : 'Backlog';
       get().updatePanel({ type, status });
       return true;
     }
     const session = panelSession;
-    const status = WORKFLOWS[type].includes(panel.item.status) ? panel.item.status : 'Backlog';
+    const status = WORKFLOWS[type].includes(panel.item.status)
+      ? panel.item.status
+      : 'Backlog';
     set({ saving: true, loadError: null });
     try {
       const saved = await invoke<SavedItem>('update_item', {
@@ -197,11 +254,30 @@ export const useItemStore = create<ItemState>((set, get) => ({
           ...state.items.filter((item) => item.id !== saved.id),
           ...(state.activeType === saved.type ? [saved] : []),
         ].sort(byCreation),
-        allItems: state.allItems.map((item) => item.id === saved.id ? saved : item),
-        completedItems: state.completedItems.map((item) => item.id === saved.id ? saved : item),
-        panel: session === panelSession && state.panel?.kind === 'edit' && state.panel.item.id === saved.id
-          ? { ...state.panel, item: saved, input: { ...state.panel.input, type: saved.type, status: WORKFLOWS[saved.type].includes(state.panel.input.status) ? state.panel.input.status : saved.status } }
-          : state.panel,
+        allItems: state.allItems.map((item) =>
+          item.id === saved.id ? saved : item,
+        ),
+        completedItems: state.completedItems.map((item) =>
+          item.id === saved.id ? saved : item,
+        ),
+        panel:
+          session === panelSession &&
+          state.panel?.kind === 'edit' &&
+          state.panel.item.id === saved.id
+            ? {
+                ...state.panel,
+                item: saved,
+                input: {
+                  ...state.panel.input,
+                  type: saved.type,
+                  status: WORKFLOWS[saved.type].includes(
+                    state.panel.input.status,
+                  )
+                    ? state.panel.input.status
+                    : saved.status,
+                },
+              }
+            : state.panel,
       }));
       return true;
     } catch (error) {
@@ -222,13 +298,26 @@ export const useItemStore = create<ItemState>((set, get) => ({
       type: String(snapshot.input.type) as ItemType,
       title: String(title),
       status: String(snapshot.input.status) as ItemStatus,
-      priority: snapshot.input.priority == null ? null : String(snapshot.input.priority) as ItemInput['priority'],
+      priority:
+        snapshot.input.priority == null
+          ? null
+          : (String(snapshot.input.priority) as ItemInput['priority']),
       color: snapshot.input.color == null ? null : String(snapshot.input.color),
-      parentId: snapshot.input.parentId == null ? null : Number(snapshot.input.parentId),
+      parentId:
+        snapshot.input.parentId == null
+          ? null
+          : Number(snapshot.input.parentId),
       description: String(snapshot.input.description),
-      startDate: snapshot.input.startDate == null ? null : String(snapshot.input.startDate),
-      dueDate: snapshot.input.dueDate == null ? null : String(snapshot.input.dueDate),
-      targetDate: snapshot.input.targetDate == null ? null : String(snapshot.input.targetDate),
+      startDate:
+        snapshot.input.startDate == null
+          ? null
+          : String(snapshot.input.startDate),
+      dueDate:
+        snapshot.input.dueDate == null ? null : String(snapshot.input.dueDate),
+      targetDate:
+        snapshot.input.targetDate == null
+          ? null
+          : String(snapshot.input.targetDate),
     };
     set({ saving: true, loadError: null, hiddenParentNotice: false });
     try {
@@ -240,9 +329,9 @@ export const useItemStore = create<ItemState>((set, get) => ({
               input: submittedInput,
             });
       if (
-        snapshot.kind === 'create'
-        && localStorage.getItem('cetro-board-hide-inactive') === 'true'
-        && parentChainHasInactiveStatus(
+        snapshot.kind === 'create' &&
+        localStorage.getItem('cetro-board-hide-inactive') === 'true' &&
+        parentChainHasInactiveStatus(
           submittedInput.parentId,
           new Map(get().allItems.map((item) => [item.id, item])),
         )
@@ -259,11 +348,21 @@ export const useItemStore = create<ItemState>((set, get) => ({
           ).sort(byCreation),
         }));
       }
-      set((state) => ({ allItems: [...state.allItems.filter((candidate) => candidate.id !== saved.id), saved] }));
       set((state) => ({
-        completedItems: snapshot.kind === 'edit' && (saved.status === 'Done' || saved.status === 'Canceled')
-          ? [...state.completedItems.filter((item) => item.id !== saved.id), saved]
-          : state.completedItems.filter((item) => item.id !== saved.id),
+        allItems: [
+          ...state.allItems.filter((candidate) => candidate.id !== saved.id),
+          saved,
+        ],
+      }));
+      set((state) => ({
+        completedItems:
+          snapshot.kind === 'edit' &&
+          (saved.status === 'Done' || saved.status === 'Canceled')
+            ? [
+                ...state.completedItems.filter((item) => item.id !== saved.id),
+                saved,
+              ]
+            : state.completedItems.filter((item) => item.id !== saved.id),
       }));
 
       if (session === panelSession) {
@@ -294,7 +393,9 @@ export const useItemStore = create<ItemState>((set, get) => ({
       items: state.items.map((item) =>
         item.id === id ? { ...item, status } : item,
       ),
-      allItems: state.allItems.map((item) => item.id === id ? { ...item, status } : item),
+      allItems: state.allItems.map((item) =>
+        item.id === id ? { ...item, status } : item,
+      ),
       panel:
         state.panel?.kind === 'edit' && state.panel.item.id === id
           ? {
@@ -317,7 +418,9 @@ export const useItemStore = create<ItemState>((set, get) => ({
         items: state.items
           .map((item) => (item.id === id ? updated : item))
           .sort(byCreation),
-        allItems: state.allItems.map((item) => item.id === id ? updated : item),
+        allItems: state.allItems.map((item) =>
+          item.id === id ? updated : item,
+        ),
         panel:
           state.panel?.kind === 'edit' && state.panel.item.id === id
             ? {
@@ -336,7 +439,9 @@ export const useItemStore = create<ItemState>((set, get) => ({
         items: state.items.map((item) =>
           item.id === id && item.status === status ? original : item,
         ),
-        allItems: state.allItems.map((item) => item.id === id ? original : item),
+        allItems: state.allItems.map((item) =>
+          item.id === id ? original : item,
+        ),
         panel:
           state.panel?.kind === 'edit' && state.panel.item.id === id
             ? {
@@ -353,6 +458,196 @@ export const useItemStore = create<ItemState>((set, get) => ({
       }));
     }
   },
+  attachExistingChild: async (id, parentId) => {
+    const original = get().allItems.find((item) => item.id === id);
+    const parent = get().allItems.find((item) => item.id === parentId);
+    if (!original) {
+      set({ loadError: 'This item no longer exists.' });
+      return false;
+    }
+    if (!parent) {
+      set({ loadError: 'This parent item no longer exists.' });
+      return false;
+    }
+    if (original.parentId !== null) {
+      set({ loadError: 'This item already has a parent.' });
+      return false;
+    }
+    const optimistic = {
+      ...original,
+      parentId,
+      updatedAt: new Date().toISOString(),
+    };
+    set((state) => ({
+      items: state.items.map((item) => (item.id === id ? optimistic : item)),
+      allItems: state.allItems.map((item) =>
+        item.id === id ? optimistic : item,
+      ),
+      completedItems: state.completedItems.map((item) =>
+        item.id === id ? optimistic : item,
+      ),
+      panel:
+        state.panel?.kind === 'edit' && state.panel.item.id === id
+          ? {
+              ...state.panel,
+              item: optimistic,
+              input:
+                state.panel.input.parentId === original.parentId
+                  ? { ...state.panel.input, parentId }
+                  : state.panel.input,
+            }
+          : state.panel,
+    }));
+    try {
+      const saved = await invoke<SavedItem>('update_item', {
+        id,
+        input: { ...itemToInput(original), parentId },
+      });
+      get().applyParentChanges(saved);
+      set((state) => ({
+        items: state.items
+          .map((item) => (item.id === id ? saved : item))
+          .sort(byCreation),
+        allItems: state.allItems.map((item) => (item.id === id ? saved : item)),
+        completedItems: state.completedItems.map((item) =>
+          item.id === id ? saved : item,
+        ),
+        panel:
+          state.panel?.kind === 'edit' && state.panel.item.id === id
+            ? {
+                ...state.panel,
+                item: saved,
+                input:
+                  state.panel.input.parentId === parentId
+                    ? { ...state.panel.input, parentId: saved.parentId }
+                    : state.panel.input,
+              }
+            : state.panel,
+        childAttachToast: {
+          id: saved.id,
+          title: saved.title,
+          parentStatus: parent.status,
+          token: Date.now(),
+        },
+      }));
+      return true;
+    } catch (error) {
+      set((state) => ({
+        items: state.items.map((item) =>
+          item.id === id && item.parentId === parentId ? original : item,
+        ),
+        allItems: state.allItems.map((item) =>
+          item.id === id && item.parentId === parentId ? original : item,
+        ),
+        completedItems: state.completedItems.map((item) =>
+          item.id === id && item.parentId === parentId ? original : item,
+        ),
+        panel:
+          state.panel?.kind === 'edit' && state.panel.item.id === id
+            ? {
+                ...state.panel,
+                item:
+                  state.panel.item.parentId === parentId
+                    ? original
+                    : state.panel.item,
+                input:
+                  state.panel.input.parentId === parentId
+                    ? { ...state.panel.input, parentId: original.parentId }
+                    : state.panel.input,
+              }
+            : state.panel,
+        loadError: errorText(error),
+      }));
+      return false;
+    }
+  },
+  undoAttachExistingChild: async (id) => {
+    const original = get().allItems.find((item) => item.id === id);
+    if (!original || original.parentId === null) {
+      set({ childAttachToast: null });
+      return;
+    }
+    const optimistic = {
+      ...original,
+      parentId: null,
+      updatedAt: new Date().toISOString(),
+    };
+    set((state) => ({
+      items: state.items.map((item) => (item.id === id ? optimistic : item)),
+      allItems: state.allItems.map((item) =>
+        item.id === id ? optimistic : item,
+      ),
+      completedItems: state.completedItems.map((item) =>
+        item.id === id ? optimistic : item,
+      ),
+      panel:
+        state.panel?.kind === 'edit' && state.panel.item.id === id
+          ? {
+              ...state.panel,
+              item: optimistic,
+              input:
+                state.panel.input.parentId === original.parentId
+                  ? { ...state.panel.input, parentId: null }
+                  : state.panel.input,
+            }
+          : state.panel,
+      childAttachToast: null,
+    }));
+    try {
+      const saved = await invoke<SavedItem>('update_item', {
+        id,
+        input: { ...itemToInput(original), parentId: null },
+      });
+      get().applyParentChanges(saved);
+      set((state) => ({
+        items: state.items
+          .map((item) => (item.id === id ? saved : item))
+          .sort(byCreation),
+        allItems: state.allItems.map((item) => (item.id === id ? saved : item)),
+        completedItems: state.completedItems.map((item) =>
+          item.id === id ? saved : item,
+        ),
+        panel:
+          state.panel?.kind === 'edit' && state.panel.item.id === id
+            ? {
+                ...state.panel,
+                item: saved,
+                input:
+                  state.panel.input.parentId === null
+                    ? { ...state.panel.input, parentId: saved.parentId }
+                    : state.panel.input,
+              }
+            : state.panel,
+      }));
+    } catch (error) {
+      set((state) => ({
+        items: state.items.map((item) =>
+          item.id === id && item.parentId === null ? original : item,
+        ),
+        allItems: state.allItems.map((item) =>
+          item.id === id && item.parentId === null ? original : item,
+        ),
+        completedItems: state.completedItems.map((item) =>
+          item.id === id && item.parentId === null ? original : item,
+        ),
+        panel:
+          state.panel?.kind === 'edit' && state.panel.item.id === id
+            ? {
+                ...state.panel,
+                item:
+                  state.panel.item.parentId === null
+                    ? original
+                    : state.panel.item,
+                input:
+                  state.panel.input.parentId === null
+                    ? { ...state.panel.input, parentId: original.parentId }
+                    : state.panel.input,
+              }
+            : state.panel,
+        loadError: errorText(error),
+      }));
+    }
+  },
 
   setDraggedId: (id) => set({ draggedId: id }),
   dismissError: () => set({ loadError: null }),
@@ -360,25 +655,45 @@ export const useItemStore = create<ItemState>((set, get) => ({
   dismissParentChanges: () => set({ parentChanges: [] }),
   hiddenParentNotice: false,
   dismissHiddenParentNotice: () => set({ hiddenParentNotice: false }),
+  dismissChildAttachToast: () => set({ childAttachToast: null }),
   applyParentChanges: (saved) => {
     const changes = saved.autoChangedParents;
     if (!changes?.length) return;
     set((state) => {
       const apply = (item: Item): Item => {
         const change = changes.find((entry) => entry.id === item.id);
-        return change ? { ...item, status: change.status, completedAt: null, updatedAt: saved.updatedAt } : item;
+        return change
+          ? {
+              ...item,
+              status: change.status,
+              completedAt: null,
+              updatedAt: saved.updatedAt,
+            }
+          : item;
       };
       const panel = state.panel;
-      const change = panel?.kind === 'edit' ? changes.find((entry) => entry.id === panel.item.id) : undefined;
+      const change =
+        panel?.kind === 'edit'
+          ? changes.find((entry) => entry.id === panel.item.id)
+          : undefined;
       return {
         parentChanges: changes,
         items: state.items.map(apply),
         allItems: state.allItems.map(apply),
-        completedItems: state.completedItems.filter((item) => !changes.some((entry) => entry.id === item.id)),
-        panel: panel?.kind === 'edit' && change
-          ? { ...panel, item: apply(panel.item), input: panel.input.status === panel.item.status
-              ? { ...panel.input, status: change.status } : panel.input }
-          : panel,
+        completedItems: state.completedItems.filter(
+          (item) => !changes.some((entry) => entry.id === item.id),
+        ),
+        panel:
+          panel?.kind === 'edit' && change
+            ? {
+                ...panel,
+                item: apply(panel.item),
+                input:
+                  panel.input.status === panel.item.status
+                    ? { ...panel.input, status: change.status }
+                    : panel.input,
+              }
+            : panel,
       };
     });
   },
