@@ -117,7 +117,7 @@ export default function FolderPicker({
               dialog.current?.close();
             }}
           >
-            {t('Disable backups')}
+            {t('Disable')}
           </BaseButton>
         )}
         <BaseButton variant="neutral" onClick={() => dialog.current?.close()}>

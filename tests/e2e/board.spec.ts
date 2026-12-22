@@ -319,7 +319,7 @@ test("configures and disables backups from the top bar", async ({ page }) => {
   await page.reload();
   await expect(page.getByTitle("/backups/cetro")).toBeVisible();
   await page.getByRole("button", { name: "Change Backup folder" }).click();
-  await picker.getByRole("button", { name: "Disable backups" }).click();
+  await picker.getByRole("button", { name: "Disable" }).click();
   await expect(page.getByRole("button", { name: /cetro.*No backup set/ })).toBeVisible();
 });
 
