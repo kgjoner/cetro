@@ -100,6 +100,34 @@ test("creates items at the selected level and keeps levels separate", async ({ p
   await expect(taskCard).toBeVisible();
 });
 
+test("confirms discard for dirty new and existing item panels", async ({ page }) => {
+  await page.getByRole("button", { name: "New item" }).first().click();
+  await page.getByLabel("Title").fill("Unsaved draft");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Discard your unsaved changes?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Unsaved draft");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "New item" }).first().click();
+  await page.getByLabel("Title").fill("Saved task");
+  await page.getByRole("button", { name: "Create item" }).click();
+  await page.getByRole("button", { name: "Close item details" }).click();
+
+  await page.getByRole("button", { name: /Saved task/ }).click();
+  await page.getByLabel("Title").fill("Edited task");
+  await page.getByRole("button", { name: "Close item details" }).click();
+  await expect(page.getByRole("heading", { name: "Discard your unsaved changes?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Edited task");
+  await page.getByRole("button", { name: "Close item details" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Saved task/ })).toBeVisible();
+});
+
 test("edits title, Markdown, status, and dates in the detail panel", async ({ page }) => {
   await page.getByRole("button", { name: "New item" }).first().click();
   await page.getByLabel("Title").fill("Draft the onboarding flow");
