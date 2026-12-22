@@ -35,11 +35,37 @@ export default function ItemCard({
       style={color ? { borderLeftColor: color } : undefined}
       draggable
       onDragStart={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const dragImage = event.currentTarget.cloneNode(true) as HTMLElement;
+        dragImage.classList.remove('opacity-50');
+        dragImage.style.width = `${rect.width}px`;
+        dragImage.style.height = `${rect.height}px`;
+        dragImage.style.position = 'fixed';
+        dragImage.style.left = '-10000px';
+        dragImage.style.top = '-10000px';
+        dragImage.style.margin = '0';
+        dragImage.style.opacity = '1';
+        dragImage.style.pointerEvents = 'none';
+        dragImage.dataset.cetroDragImage = 'true';
+        dragImage.removeAttribute('draggable');
+        document.body.appendChild(dragImage);
+
+        event.dataTransfer.setDragImage(
+          dragImage,
+          rect.width / 2,
+          rect.height / 2,
+        );
+
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', String(item.id));
         setDraggedId(item.id);
       }}
-      onDragEnd={() => setDraggedId(null)}
+      onDragEnd={() => {
+        document
+          .querySelectorAll('[data-cetro-drag-image]')
+          .forEach((element) => element.remove());
+        setDraggedId(null);
+      }}
     >
       <button
         type="button"
