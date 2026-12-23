@@ -28,8 +28,15 @@ export const priorityRank: Record<NonNullable<Item['priority']>, number> = {
 };
 
 export function itemToInput(item: Item): ItemInput {
-  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, completedAt: _completedAt, ...input } = item;
-  return input;
+  const {
+    id: _id,
+    createdAt: _createdAt,
+    updatedAt: _updatedAt,
+    completedAt: _completedAt,
+    tags,
+    ...input
+  } = item;
+  return { ...input, tagIds: (tags ?? []).map((tag) => tag.id) };
 }
 
 export function byCreation(a: Item, b: Item) {
@@ -54,7 +61,9 @@ export function inputsEqual(a: ItemInput, b: ItemInput) {
   return a.type === b.type && a.title === b.title && a.status === b.status &&
     a.priority === b.priority && a.color === b.color && a.parentId === b.parentId &&
     a.description === b.description && a.startDate === b.startDate &&
-    a.dueDate === b.dueDate && a.targetDate === b.targetDate;
+    a.dueDate === b.dueDate && a.targetDate === b.targetDate &&
+    a.tagIds.length === b.tagIds.length &&
+    a.tagIds.every((id) => b.tagIds.includes(id));
 }
 
 export function hasAncestor(item: Item, ancestorId: number, itemsById: ReadonlyMap<number, Item>): boolean {

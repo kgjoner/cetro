@@ -27,6 +27,17 @@ export const boardStatuses = (type: ItemType) => WORKFLOWS[type].filter(status =
 export const PRIORITIES = ["highest", "high", "medium", "low", "lowest"] as const;
 export type ItemPriority = (typeof PRIORITIES)[number];
 
+export type Tag = {
+  id: number;
+  name: string;
+  color: string | null;
+  removedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  openItemCount: number;
+  finishedItemCount: number;
+};
+
 export type Item = {
   id: number;
   type: ItemType;
@@ -42,9 +53,12 @@ export type Item = {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  tags: Tag[];
 };
 
-export type ItemInput = Omit<Item, "id" | "createdAt" | "updatedAt" | "completedAt">;
+export type ItemInput = Omit<Item, "id" | "createdAt" | "updatedAt" | "completedAt" | "tags"> & {
+  tagIds: number[];
+};
 
 export const EMPTY_ITEM = (type: ItemType): ItemInput => ({
   type,
@@ -57,4 +71,5 @@ export const EMPTY_ITEM = (type: ItemType): ItemInput => ({
   startDate: null,
   dueDate: null,
   targetDate: null,
+  tagIds: [],
 });

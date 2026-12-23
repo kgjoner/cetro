@@ -127,6 +127,23 @@ export function HistoryIcon() {
     </svg>
   );
 }
+export function TrashIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="1em"
+      height="1em"
+      viewBox="0 0 24 24"
+    >
+      <path d="M0 0h24v24H0z" fill="none" />
+      <path
+        fill="currentColor"
+        d="M17 6V4c0-1.1-.9-2-2-2H9c-1.1 0-2 .9-2 2v2H2v2h2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8h2V6zM9 4h6v2H9zM6 20V8h12v12z"
+      />
+      <path fill="currentColor" d="M9 10h2v8H9zm4 0h2v8h-2z" />
+    </svg>
+  );
+}
 export function PlusIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">

@@ -6,6 +6,7 @@ import PriorityMark from './PriorityMark';
 import ItemTypeIcon from './ItemTypeIcon';
 import { ITEM_TYPES } from '../models/item';
 import { childProgress } from '../utils/item';
+import TagPill from './TagPill';
 
 export default function ItemCard({
   item,
@@ -112,6 +113,21 @@ export default function ItemCard({
                 </span>
               );
             })}
+          </span>
+        )}
+        {(item.tags ?? []).length > 0 && (
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {(item.tags ?? []).slice(0, lean ? 2 : 3).map((tag) => (
+              <TagPill key={tag.id} tag={tag} compact />
+            ))}
+            {(item.tags ?? []).length > (lean ? 2 : 3) && (
+              <span
+                className="rounded-full border border-border bg-surface-low px-1.5 py-0.5 text-caption text-muted"
+                title={(item.tags ?? []).slice(lean ? 2 : 3).map((tag) => tag.name).join(', ')}
+              >
+                +{(item.tags ?? []).length - (lean ? 2 : 3)}
+              </span>
+            )}
           </span>
         )}
         {!lean && <span className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">

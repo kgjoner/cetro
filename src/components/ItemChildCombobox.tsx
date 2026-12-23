@@ -3,7 +3,6 @@ import type { Item } from '../models/item';
 import { useI18n } from '../i18n';
 import { useItemStore } from '../stores/item';
 import { typeRank } from '../utils/item';
-import ItemRow from './ItemRow';
 import ItemTypeIcon from './ItemTypeIcon';
 
 type Props = {

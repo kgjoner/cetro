@@ -60,10 +60,12 @@ export default function ToastViewport({ panelOpen = false }: { panelOpen?: boole
   const changes = useItemStore((state) => state.parentChanges);
   const hiddenParentNotice = useItemStore((state) => state.hiddenParentNotice);
   const childAttachToast = useItemStore((state) => state.childAttachToast);
+  const restoredTagToast = useItemStore((state) => state.restoredTagToast);
   const dismissError = useItemStore((state) => state.dismissError);
   const dismissChanges = useItemStore((state) => state.dismissParentChanges);
   const dismissHiddenParentNotice = useItemStore((state) => state.dismissHiddenParentNotice);
   const dismissChildAttachToast = useItemStore((state) => state.dismissChildAttachToast);
+  const dismissRestoredTagToast = useItemStore((state) => state.dismissRestoredTagToast);
   const undoAttachExistingChild = useItemStore((state) => state.undoAttachExistingChild);
   const { t, language } = useI18n();
   const [portalTarget, setPortalTarget] = useState<Element>(() => document.body);
@@ -75,11 +77,14 @@ export default function ToastViewport({ panelOpen = false }: { panelOpen?: boole
     updateTarget();
     return () => observer.disconnect();
   }, []);
-  if (!error && !changes.length && !hiddenParentNotice && !childAttachToast) return null;
+  if (!error && !changes.length && !hiddenParentNotice && !childAttachToast && !restoredTagToast) return null;
   return createPortal(
     <div className={`toast-viewport pointer-events-none fixed right-4 z-50 grid w-[min(24rem,calc(100vw-2rem))] gap-3 ${panelOpen ? 'bottom-[5.25rem]' : 'bottom-4'}`}>
       {error && <Toast key={error} kind="error" onDismiss={dismissError}>
         {translateError(language, error)}
+      </Toast>}
+      {restoredTagToast && <Toast key={`restored-${restoredTagToast}`} kind="info" onDismiss={dismissRestoredTagToast}>
+        {t('Restored removed tag "{name}"', { name: restoredTagToast })}
       </Toast>}
       {childAttachToast && <Toast key={`child-${childAttachToast.token}`} kind="info" onDismiss={dismissChildAttachToast} action={{ label: t('Undo'), onClick: () => void undoAttachExistingChild(childAttachToast.id) }}>
         <p>{['Backlog', 'Suspended', 'Done', 'Canceled'].includes(childAttachToast.parentStatus)

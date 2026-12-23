@@ -185,6 +185,7 @@ struct Item {
     created_at: String,
     updated_at: String,
     completed_at: Option<String>,
+    tags: Vec<Tag>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     auto_changed_parents: Vec<ChangedParent>,
 }
@@ -214,6 +215,28 @@ struct ItemInput {
     start_date: Option<String>,
     due_date: Option<String>,
     target_date: Option<String>,
+    #[serde(default)]
+    tag_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Tag {
+    id: i64,
+    name: String,
+    color: Option<String>,
+    removed_at: Option<String>,
+    created_at: String,
+    updated_at: String,
+    open_item_count: i64,
+    finished_item_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateTagResult {
+    tag: Tag,
+    restored: bool,
 }
 
 #[derive(Debug, Error)]
@@ -258,6 +281,7 @@ fn validate_input(input: &ItemInput) -> Result<String, AppError> {
             "Status is not valid for this item type.".into(),
         ));
     }
+
     let title = input.title.trim();
     if title.is_empty() {
         return Err(AppError::Invalid("Title is required.".into()));
@@ -278,6 +302,28 @@ fn validate_input(input: &ItemInput) -> Result<String, AppError> {
         }
     }
     Ok(title.to_owned())
+}
+
+fn validate_tag(name: &str, color: Option<&str>) -> Result<(String, Option<String>), AppError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AppError::Invalid("Tag name is required.".into()));
+    }
+    let color = color
+        .map(|value| {
+            let bytes = value.as_bytes();
+            if bytes.len() != 7
+                || bytes[0] != b'#'
+                || !bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err(AppError::Invalid(
+                    "Tag color must be a six-digit hex color.".into(),
+                ));
+            }
+            Ok(value.to_uppercase())
+        })
+        .transpose()?;
+    Ok((name.to_owned(), color))
 }
 
 #[cfg(feature = "desktop")]
@@ -322,6 +368,107 @@ fn update_item(id: i64, input: ItemInput, state: State<'_, AppState>) -> Result<
     let timestamp = now_timestamp();
     let result = lock_repository(&state)
         .and_then(|repository| repository.update_item(id, &input, &title, &timestamp))
+        .map_err(String::from);
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn list_tags(state: State<'_, AppState>) -> Result<Vec<Tag>, String> {
+    lock_repository(&state)
+        .and_then(|repository| repository.list_tags())
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn create_tag(
+    name: String,
+    color: Option<String>,
+    color_provided: bool,
+    work_item_id: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<CreateTagResult, String> {
+    let (name, color) = validate_tag(&name, color.as_deref()).map_err(String::from)?;
+    let result = lock_repository(&state)
+        .and_then(|repository| {
+            repository.create_tag(
+                &name,
+                color.as_deref(),
+                color_provided,
+                work_item_id,
+                &now_timestamp(),
+            )
+        })
+        .map_err(String::from);
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn update_tag(
+    id: i64,
+    name: String,
+    color: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Tag, String> {
+    let (name, color) = validate_tag(&name, color.as_deref()).map_err(String::from)?;
+    let result = lock_repository(&state)
+        .and_then(|repository| repository.update_tag(id, &name, color.as_deref(), &now_timestamp()))
+        .map_err(String::from);
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn attach_tag(work_item_id: i64, tag_id: i64, state: State<'_, AppState>) -> Result<(), String> {
+    let result = lock_repository(&state)
+        .and_then(|repository| repository.attach_tag(work_item_id, tag_id))
+        .map_err(String::from);
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn detach_tag(work_item_id: i64, tag_id: i64, state: State<'_, AppState>) -> Result<(), String> {
+    let result = lock_repository(&state)
+        .and_then(|repository| repository.detach_tag(work_item_id, tag_id))
+        .map_err(String::from);
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn remove_tag(id: i64, scope: String, state: State<'_, AppState>) -> Result<(), String> {
+    let result = lock_repository(&state)
+        .and_then(|repository| repository.remove_tag(id, &scope, &now_timestamp()))
+        .map_err(String::from);
+    if result.is_ok() {
+        state.dirty.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn restore_tag(id: i64, state: State<'_, AppState>) -> Result<Tag, String> {
+    let result = lock_repository(&state)
+        .and_then(|repository| repository.restore_tag(id, &now_timestamp()))
         .map_err(String::from);
     if result.is_ok() {
         state.dirty.store(true, Ordering::Relaxed);
@@ -471,6 +618,13 @@ pub fn run() {
             list_items,
             create_item,
             update_item,
+            list_tags,
+            create_tag,
+            update_tag,
+            attach_tag,
+            detach_tag,
+            remove_tag,
+            restore_tag,
             get_retention_period,
             set_retention_period,
             get_storage_info,
@@ -500,6 +654,7 @@ mod tests {
             start_date: None,
             due_date: None,
             target_date: None,
+            tag_ids: Vec::new(),
         }
     }
 
