@@ -215,14 +215,15 @@ export default function TagPicker({ mode = 'item' }: Props) {
                       )}
                     </span>
                   </label>
-                  <button
+                  <BaseButton
                     type="button"
+                    variant="secondary"
                     disabled={!editName.trim() || saving}
                     onClick={() => void saveEditor(tag)}
-                    className="mt-3 w-full rounded-md bg-action px-3 py-2 text-label text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-55"
+                    className="mt-3 w-full"
                   >
                     {saving ? t('Saving…') : t('Save')}
-                  </button>
+                  </BaseButton>
                 </div>
               )}
             </div>
