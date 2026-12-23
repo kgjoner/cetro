@@ -99,7 +99,7 @@ fn existing_database(dir: &Path) -> Result<bool, AppError> {
         [],
         |row| row.get(0),
     )?;
-    if !(1..=5).contains(&version) || !has_items {
+    if !(1..=6).contains(&version) || !has_items {
         return Err(AppError::Invalid(
             "The destination contains an unrecognized or newer database.".into(),
         ));

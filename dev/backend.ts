@@ -10,6 +10,8 @@ export function developmentBackend(): Plugin {
   let nextId = items.length + 1;
   let retention = 'week';
   let storage = { dataDir: '/development/cetro', backupDir: null as string | null, lastBackup: null, backupError: null };
+  let tags: import('../src/models/item').Tag[] = [];
+  let nextTagId = 1;
   const terminal = (status: Item['status']) => status === 'Done' || status === 'Canceled';
   function prepare(input: ItemInput, prior?: Item) {
     if (prior && prior.status !== input.status && terminal(input.status)) {
@@ -48,6 +50,19 @@ export function developmentBackend(): Plugin {
     }
     return changes;
   }
+  function currentTags() {
+    return tags.map(tag => ({
+      ...tag,
+      openItemCount: items.filter(item =>
+        item.tags.some(itemTag => itemTag.id === tag.id) &&
+        item.status !== 'Done' && item.status !== 'Canceled'
+      ).length,
+      finishedItemCount: items.filter(item =>
+        item.tags.some(itemTag => itemTag.id === tag.id) &&
+        (item.status === 'Done' || item.status === 'Canceled')
+      ).length,
+    }));
+  }
   async function invoke(command: string, args: Record<string, unknown>): Promise<unknown> {
     const completed = (input: ItemInput) => input.status === 'Done' || input.status === 'Canceled';
     switch (command) {
@@ -75,7 +90,15 @@ export function developmentBackend(): Plugin {
       case 'create_item': {
         const input = prepare(args.input as ItemInput);
         const now = new Date().toISOString();
-        const item: Item = { ...input, id: nextId++, createdAt: now, updatedAt: now, completedAt: completed(input) ? now : null };
+        const { tagIds, ...itemInput } = input;
+        const item: Item = {
+          ...itemInput,
+          id: nextId++,
+          createdAt: now,
+          updatedAt: now,
+          completedAt: completed(input) ? now : null,
+          tags: tags.filter(tag => tagIds.includes(tag.id)),
+        };
         items.push(item);
         return { ...item, autoChangedParents: promote(input, now) };
       }
@@ -85,10 +108,99 @@ export function developmentBackend(): Plugin {
         const prior = items[index];
         const input = prepare(args.input as ItemInput, prior);
         const now = new Date().toISOString();
-        const item = { ...prior, ...input, updatedAt: now, completedAt: completed(input) ? (prior.status === input.status ? prior.completedAt : now) : null };
+        const { tagIds, ...itemInput } = input;
+        const item = {
+          ...prior,
+          ...itemInput,
+          tags: prior.tags.filter(tag => tag.removedAt !== null && tagIds.includes(tag.id))
+            .concat(tags.filter(tag => tag.removedAt === null && tagIds.includes(tag.id))),
+          updatedAt: now,
+          completedAt: completed(input) ? (prior.status === input.status ? prior.completedAt : now) : null,
+        };
         items[index] = item;
         const autoChangedParents = prior.status !== input.status || prior.parentId !== input.parentId ? promote(input, now) : [];
         return { ...item, autoChangedParents };
+      }
+      case 'list_tags': return currentTags();
+      case 'create_tag': {
+        const name = String(args.name).trim();
+        if (!name) throw new Error('Tag name is required.');
+        const existing = tags.find(tag => tag.name.toLowerCase().trim() === name.toLowerCase());
+        const color = args.color == null ? null : String(args.color).toUpperCase();
+        const timestamp = new Date().toISOString();
+        const restored = Boolean(existing?.removedAt);
+        const tag = existing
+          ? {
+              ...existing,
+              removedAt: null,
+              color: restored && !args.colorProvided ? existing.color : (color ?? existing.color),
+              updatedAt: timestamp,
+            }
+          : {
+              id: nextTagId++,
+              name,
+              color,
+              removedAt: null,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+              openItemCount: 0,
+              finishedItemCount: 0,
+            };
+        tags = [...tags.filter(candidate => candidate.id !== tag.id), tag];
+        if (args.workItemId != null) {
+          const item = items.find(candidate => candidate.id === Number(args.workItemId));
+          if (!item) throw new Error('This item no longer exists.');
+          if (!item.tags.some(candidate => candidate.id === tag.id))
+            item.tags.push(tag);
+        }
+        const current = currentTags().find(candidate => candidate.id === tag.id) ?? tag;
+        return { tag: current, restored };
+      }
+      case 'update_tag': {
+        const name = String(args.name).trim();
+        if (tags.some(tag => tag.id !== Number(args.id) && tag.name.toLowerCase() === name.toLowerCase()))
+          throw new Error('A tag with this name already exists.');
+        const tag = tags.find(candidate => candidate.id === Number(args.id));
+        if (!tag) throw new Error('This tag no longer exists.');
+        const updated = { ...tag, name, color: args.color == null ? null : String(args.color).toUpperCase(), updatedAt: new Date().toISOString() };
+        tags = tags.map(candidate => candidate.id === updated.id ? updated : candidate);
+        items = items.map(item => ({ ...item, tags: item.tags.map(candidate => candidate.id === updated.id ? updated : candidate) }));
+        return currentTags().find(candidate => candidate.id === updated.id) ?? updated;
+      }
+      case 'attach_tag': {
+        const tag = tags.find(candidate => candidate.id === Number(args.tagId));
+        const item = items.find(candidate => candidate.id === Number(args.workItemId));
+        if (!tag || tag.removedAt) throw new Error('This tag is removed or no longer exists.');
+        if (!item) throw new Error('This item no longer exists.');
+        if (!item.tags.some(candidate => candidate.id === tag.id)) item.tags.push(tag);
+        return null;
+      }
+      case 'detach_tag': {
+        const item = items.find(candidate => candidate.id === Number(args.workItemId));
+        if (item) item.tags = item.tags.filter(tag => tag.id !== Number(args.tagId));
+        return null;
+      }
+      case 'remove_tag': {
+        tags = tags.map(tag => tag.id === Number(args.id) ? { ...tag, removedAt: new Date().toISOString() } : tag);
+        items = items.map(item => ({
+          ...item,
+          tags:
+            (args.scope === 'active' && item.status !== 'Done' && item.status !== 'Canceled') ||
+            (args.scope === 'canceled' && item.status === 'Canceled')
+              ? item.tags.filter(tag => tag.id !== Number(args.id))
+              : item.tags.map(tag => tag.id === Number(args.id)
+                  ? { ...tag, removedAt: tags.find(candidate => candidate.id === tag.id)?.removedAt ?? null }
+                  : tag),
+        }));
+        return null;
+      }
+      case 'restore_tag': {
+        const tag = tags.find(candidate => candidate.id === Number(args.id));
+        if (!tag) throw new Error('This tag no longer exists.');
+        const restored = { ...tag, removedAt: null, updatedAt: new Date().toISOString() };
+        tags = tags.map(candidate => candidate.id === restored.id ? restored : candidate);
+        items = items.map(item => ({ ...item, tags: item.tags.map(candidate => candidate.id === restored.id ? restored : candidate) }));
+        return currentTags().find(candidate => candidate.id === restored.id) ?? restored;
       }
       case 'get_retention_period': return retention;
       case 'set_retention_period': retention = String(args.period); return null;

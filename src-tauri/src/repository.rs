@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
-use crate::{AppError, ChangedParent, Item, ItemInput, ItemStatus, ItemType};
+use crate::{AppError, ChangedParent, CreateTagResult, Item, ItemInput, ItemStatus, ItemType, Tag};
 
 pub(crate) struct Repository {
     connection: Connection,
@@ -34,6 +34,9 @@ impl Repository {
         if version < 5 {
             connection.execute_batch(include_str!("../migrations/005_item_parent.sql"))?;
         }
+        if version < 6 {
+            connection.execute_batch(include_str!("../migrations/006_tags.sql"))?;
+        }
         Ok(Self { connection })
     }
 
@@ -43,7 +46,11 @@ impl Repository {
              FROM items WHERE item_type = ?1 ORDER BY created_at ASC, id ASC",
         )?;
         let rows = statement.query_map([item_type.as_str()], row_to_item)?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+        let mut items = rows.collect::<Result<Vec<_>, _>>()?;
+        for item in &mut items {
+            item.tags = self.tags_for_item(item.id)?;
+        }
+        Ok(items)
     }
 
     pub(crate) fn create_item(
@@ -64,6 +71,7 @@ impl Repository {
             ],
         )?;
         let id = self.connection.last_insert_rowid();
+        self.replace_item_tags(id, &input.tag_ids)?;
         let changes = self.promote_ancestors(&input, timestamp)?;
         let mut item = self.get_item(id)?.ok_or_else(|| {
             AppError::Initialization("The created item could not be read back.".into())
@@ -126,6 +134,7 @@ impl Repository {
         if changed == 0 {
             return Err(AppError::Invalid("This item no longer exists.".into()));
         }
+        self.replace_item_tags(id, &input.tag_ids)?;
         let changes = if original.status != input.status || original.parent_id != input.parent_id {
             self.promote_ancestors(&input, timestamp)?
         } else {
@@ -210,12 +219,266 @@ impl Repository {
     }
 
     fn get_item(&self, id: i64) -> Result<Option<Item>, AppError> {
-        self.connection.query_row(
+        let mut item = self.connection.query_row(
             "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color, parent_id
              FROM items WHERE id = ?1",
             [id],
             row_to_item,
-        ).optional().map_err(AppError::from)
+        ).optional()?;
+        if let Some(item) = &mut item {
+            item.tags = self.tags_for_item(id)?;
+        }
+        Ok(item)
+    }
+
+    pub(crate) fn list_tags(&self) -> Result<Vec<Tag>, AppError> {
+        let mut statement = self.connection.prepare(
+            "SELECT t.id, t.name, t.color, t.removed_at, t.created_at, t.updated_at,
+                COALESCE(SUM(CASE WHEN i.status NOT IN ('Done', 'Canceled') THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN i.status IN ('Done', 'Canceled') THEN 1 ELSE 0 END), 0)
+             FROM tags t
+             LEFT JOIN work_item_tags wit ON wit.tag_id = t.id
+             LEFT JOIN items i ON i.id = wit.work_item_id
+             GROUP BY t.id
+             ORDER BY LOWER(TRIM(t.name)), t.id",
+        )?;
+        let rows = statement.query_map([], row_to_tag)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    }
+
+    pub(crate) fn create_tag(
+        &self,
+        name: &str,
+        color: Option<&str>,
+        color_provided: bool,
+        work_item_id: Option<i64>,
+        timestamp: &str,
+    ) -> Result<CreateTagResult, AppError> {
+        let name = name.trim();
+        let normalized_color = color.map(str::to_uppercase);
+        let color = normalized_color.as_deref();
+        let transaction = self.connection.unchecked_transaction()?;
+        let existing = self
+            .connection
+            .query_row(
+                "SELECT id, removed_at FROM tags WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1))",
+                [name],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            .optional()?;
+        let (id, restored) = if let Some((id, removed_at)) = existing {
+            if removed_at.is_some() {
+                self.connection.execute(
+                    "UPDATE tags SET removed_at = NULL, color = CASE WHEN ?1 THEN ?2 ELSE color END,
+                        updated_at = ?3 WHERE id = ?4",
+                    params![color_provided, color, timestamp, id],
+                )?;
+                (id, true)
+            } else {
+                (id, false)
+            }
+        } else {
+            self.connection.execute(
+                "INSERT INTO tags (name, color, removed_at, created_at, updated_at)
+                 VALUES (?1, ?2, NULL, ?3, ?3)",
+                params![name, color, timestamp],
+            )?;
+            (self.connection.last_insert_rowid(), false)
+        };
+        if let Some(work_item_id) = work_item_id {
+            self.ensure_item_exists(work_item_id)?;
+            self.connection.execute(
+                "INSERT INTO work_item_tags (work_item_id, tag_id) VALUES (?1, ?2)
+                 ON CONFLICT(work_item_id, tag_id) DO NOTHING",
+                [work_item_id, id],
+            )?;
+        }
+        let tag = self.get_tag(id)?;
+        transaction.commit()?;
+        Ok(CreateTagResult { tag, restored })
+    }
+
+    pub(crate) fn update_tag(
+        &self,
+        id: i64,
+        name: &str,
+        color: Option<&str>,
+        timestamp: &str,
+    ) -> Result<Tag, AppError> {
+        let name = name.trim();
+        let normalized_color = color.map(str::to_uppercase);
+        let color = normalized_color.as_deref();
+        let duplicate: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tags WHERE id <> ?1 AND LOWER(TRIM(name)) = LOWER(TRIM(?2)))",
+            params![id, name],
+            |row| row.get(0),
+        )?;
+        if duplicate {
+            return Err(AppError::Invalid(
+                "A tag with this name already exists.".into(),
+            ));
+        }
+        let changed = self.connection.execute(
+            "UPDATE tags SET name = ?1, color = ?2, updated_at = ?3 WHERE id = ?4",
+            params![name, color, timestamp, id],
+        )?;
+        if changed == 0 {
+            return Err(AppError::Invalid("This tag no longer exists.".into()));
+        }
+        self.get_tag(id)
+    }
+
+    pub(crate) fn attach_tag(&self, work_item_id: i64, tag_id: i64) -> Result<(), AppError> {
+        self.ensure_item_exists(work_item_id)?;
+        let active: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tags WHERE id = ?1 AND removed_at IS NULL)",
+            [tag_id],
+            |row| row.get(0),
+        )?;
+        if !active {
+            return Err(AppError::Invalid(
+                "This tag is removed or no longer exists.".into(),
+            ));
+        }
+        self.connection.execute(
+            "INSERT INTO work_item_tags (work_item_id, tag_id) VALUES (?1, ?2)
+             ON CONFLICT(work_item_id, tag_id) DO NOTHING",
+            [work_item_id, tag_id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn detach_tag(&self, work_item_id: i64, tag_id: i64) -> Result<(), AppError> {
+        self.connection.execute(
+            "DELETE FROM work_item_tags WHERE work_item_id = ?1 AND tag_id = ?2",
+            [work_item_id, tag_id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn remove_tag(&self, id: i64, scope: &str, timestamp: &str) -> Result<(), AppError> {
+        if !["keep", "active", "canceled"].contains(&scope) {
+            return Err(AppError::Invalid("Unknown tag removal scope.".into()));
+        }
+        let transaction = self.connection.unchecked_transaction()?;
+        let changed = self.connection.execute(
+            "UPDATE tags SET removed_at = ?1, updated_at = ?1 WHERE id = ?2",
+            params![timestamp, id],
+        )?;
+        if changed == 0 {
+            return Err(AppError::Invalid("This tag no longer exists.".into()));
+        }
+        if scope == "active" {
+            self.connection.execute(
+                "DELETE FROM work_item_tags
+                 WHERE tag_id = ?1 AND work_item_id IN (
+                    SELECT id FROM items WHERE status NOT IN ('Done', 'Canceled')
+                 )",
+                [id],
+            )?;
+        } else if scope == "canceled" {
+            self.connection.execute(
+                "DELETE FROM work_item_tags
+                 WHERE tag_id = ?1 AND work_item_id IN (
+                    SELECT id FROM items WHERE status = 'Canceled'
+                 )",
+                [id],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn restore_tag(&self, id: i64, timestamp: &str) -> Result<Tag, AppError> {
+        let changed = self.connection.execute(
+            "UPDATE tags SET removed_at = NULL, updated_at = ?1 WHERE id = ?2",
+            params![timestamp, id],
+        )?;
+        if changed == 0 {
+            return Err(AppError::Invalid("This tag no longer exists.".into()));
+        }
+        self.get_tag(id)
+    }
+
+    fn replace_item_tags(&self, work_item_id: i64, tag_ids: &[i64]) -> Result<(), AppError> {
+        for tag_id in tag_ids {
+            let active: bool = self.connection.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM tags t
+                    WHERE t.id = ?1 AND (
+                        t.removed_at IS NULL
+                        OR EXISTS (
+                            SELECT 1 FROM work_item_tags wit
+                            WHERE wit.tag_id = t.id AND wit.work_item_id = ?2
+                        )
+                    )
+                )",
+                params![tag_id, work_item_id],
+                |row| row.get(0),
+            )?;
+            if !active {
+                return Err(AppError::Invalid(
+                    "One of the selected tags is removed or no longer exists.".into(),
+                ));
+            }
+        }
+        self.connection.execute(
+            "DELETE FROM work_item_tags WHERE work_item_id = ?1",
+            [work_item_id],
+        )?;
+        for tag_id in tag_ids {
+            self.connection.execute(
+                "INSERT INTO work_item_tags (work_item_id, tag_id) VALUES (?1, ?2)
+                 ON CONFLICT(work_item_id, tag_id) DO NOTHING",
+                params![work_item_id, tag_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    fn tags_for_item(&self, work_item_id: i64) -> Result<Vec<Tag>, AppError> {
+        let mut statement = self.connection.prepare(
+            "SELECT t.id, t.name, t.color, t.removed_at, t.created_at, t.updated_at,
+                COALESCE((SELECT COUNT(*) FROM work_item_tags wit2 JOIN items i2
+                    ON i2.id = wit2.work_item_id WHERE wit2.tag_id = t.id
+                    AND i2.status NOT IN ('Done', 'Canceled')), 0),
+                COALESCE((SELECT COUNT(*) FROM work_item_tags wit3 JOIN items i3
+                    ON i3.id = wit3.work_item_id WHERE wit3.tag_id = t.id
+                    AND i3.status IN ('Done', 'Canceled')), 0)
+             FROM tags t JOIN work_item_tags wit ON wit.tag_id = t.id
+             WHERE wit.work_item_id = ?1
+             ORDER BY LOWER(TRIM(t.name)), t.id",
+        )?;
+        let rows = statement.query_map([work_item_id], row_to_tag)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    }
+
+    fn get_tag(&self, id: i64) -> Result<Tag, AppError> {
+        self.connection
+            .query_row(
+                "SELECT t.id, t.name, t.color, t.removed_at, t.created_at, t.updated_at,
+                (SELECT COUNT(*) FROM work_item_tags wit JOIN items i ON i.id = wit.work_item_id
+                    WHERE wit.tag_id = t.id AND i.status NOT IN ('Done', 'Canceled')),
+                (SELECT COUNT(*) FROM work_item_tags wit JOIN items i ON i.id = wit.work_item_id
+                    WHERE wit.tag_id = t.id AND i.status IN ('Done', 'Canceled'))
+             FROM tags t WHERE t.id = ?1",
+                [id],
+                row_to_tag,
+            )
+            .map_err(AppError::from)
+    }
+
+    fn ensure_item_exists(&self, id: i64) -> Result<(), AppError> {
+        let exists: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM items WHERE id = ?1)",
+            [id],
+            |row| row.get(0),
+        )?;
+        if exists {
+            Ok(())
+        } else {
+            Err(AppError::Invalid("This item no longer exists.".into()))
+        }
     }
 
     pub(crate) fn retention_period(&self) -> Result<String, AppError> {
@@ -264,6 +527,20 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         color: row.get(12)?,
         parent_id: row.get(13)?,
         auto_changed_parents: Vec::new(),
+        tags: Vec::new(),
+    })
+}
+
+fn row_to_tag(row: &rusqlite::Row<'_>) -> rusqlite::Result<Tag> {
+    Ok(Tag {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        color: row.get(2)?,
+        removed_at: row.get(3)?,
+        created_at: row.get(4)?,
+        updated_at: row.get(5)?,
+        open_item_count: row.get(6)?,
+        finished_item_count: row.get(7)?,
     })
 }
 
@@ -305,6 +582,7 @@ mod tests {
             start_date: Some("2026-12-01".into()),
             due_date: Some("2026-12-10".into()),
             target_date: Some("2026-12-15".into()),
+            tag_ids: Vec::new(),
         }
     }
 
@@ -506,5 +784,127 @@ mod tests {
         let created = repository.create_item(&task, "Task", "third").unwrap();
         assert_eq!(created.start_date, created.due_date);
         assert_eq!(created.target_date.as_deref(), Some("2031-01-01"));
+    }
+
+    #[test]
+    fn restores_removed_tags_case_insensitively_and_attaches_them() {
+        let repository = repository();
+        let item = repository
+            .create_item(
+                &input(ItemType::Task, "Task", ItemStatus::Backlog),
+                "Task",
+                "first",
+            )
+            .unwrap();
+        let original = repository
+            .create_tag("  Deep Work  ", Some("#aabbcc"), true, None, "second")
+            .unwrap();
+        repository
+            .remove_tag(original.tag.id, "active", "third")
+            .unwrap();
+
+        let restored = repository
+            .create_tag("deep work", Some("#123456"), false, Some(item.id), "fourth")
+            .unwrap();
+
+        assert!(restored.restored);
+        assert_eq!(restored.tag.name, "Deep Work");
+        assert_eq!(restored.tag.color.as_deref(), Some("#AABBCC"));
+        assert!(repository.get_item(item.id).unwrap().unwrap().tags[0]
+            .removed_at
+            .is_none());
+    }
+
+    #[test]
+    fn removing_tag_only_detaches_open_items_when_requested() {
+        let repository = repository();
+        let open = repository
+            .create_item(
+                &input(ItemType::Task, "Open", ItemStatus::Backlog),
+                "Open",
+                "first",
+            )
+            .unwrap();
+        let finished = repository
+            .create_item(
+                &input(ItemType::Task, "Finished", ItemStatus::Done),
+                "Finished",
+                "second",
+            )
+            .unwrap();
+        let tag = repository
+            .create_tag("History", None, false, None, "third")
+            .unwrap()
+            .tag;
+        repository.attach_tag(open.id, tag.id).unwrap();
+        repository.attach_tag(finished.id, tag.id).unwrap();
+
+        repository.remove_tag(tag.id, "active", "fourth").unwrap();
+
+        assert!(repository
+            .get_item(open.id)
+            .unwrap()
+            .unwrap()
+            .tags
+            .is_empty());
+        let finished_tag = &repository.get_item(finished.id).unwrap().unwrap().tags[0];
+        assert_eq!(finished_tag.id, tag.id);
+        assert_eq!(finished_tag.removed_at.as_deref(), Some("fourth"));
+    }
+
+    #[test]
+    fn tag_removal_scope_can_keep_links_or_detach_only_canceled_items() {
+        let repository = repository();
+        let open = repository
+            .create_item(
+                &input(ItemType::Task, "Open", ItemStatus::Backlog),
+                "Open",
+                "first",
+            )
+            .unwrap();
+        let canceled = repository
+            .create_item(
+                &input(ItemType::Task, "Canceled", ItemStatus::Canceled),
+                "Canceled",
+                "second",
+            )
+            .unwrap();
+        let done = repository
+            .create_item(
+                &input(ItemType::Task, "Done", ItemStatus::Done),
+                "Done",
+                "third",
+            )
+            .unwrap();
+        let tag = repository
+            .create_tag("Scoped", None, false, None, "fourth")
+            .unwrap()
+            .tag;
+        repository.attach_tag(open.id, tag.id).unwrap();
+        repository.attach_tag(canceled.id, tag.id).unwrap();
+        repository.attach_tag(done.id, tag.id).unwrap();
+
+        repository.remove_tag(tag.id, "keep", "fifth").unwrap();
+        assert_eq!(repository.get_item(open.id).unwrap().unwrap().tags.len(), 1);
+        assert_eq!(
+            repository
+                .get_item(canceled.id)
+                .unwrap()
+                .unwrap()
+                .tags
+                .len(),
+            1
+        );
+        assert_eq!(repository.get_item(done.id).unwrap().unwrap().tags.len(), 1);
+
+        repository.remove_tag(tag.id, "canceled", "sixth").unwrap();
+        assert_eq!(repository.get_item(open.id).unwrap().unwrap().tags.len(), 1);
+        assert!(repository
+            .get_item(canceled.id)
+            .unwrap()
+            .unwrap()
+            .tags
+            .is_empty());
+        assert_eq!(repository.get_item(done.id).unwrap().unwrap().tags.len(), 1);
     }
 }
