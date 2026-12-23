@@ -1,5 +1,5 @@
 <h1 style="display: flex; align-items: center; gap: 10px;">
-  <img src="src-tauri/icons/cetro-logo.png" alt="Cetro logo" width="40">
+  <img src="src-tauri/icons/icon.png" alt="Cetro logo" width="40">
   Cetro
 </h1>
 
