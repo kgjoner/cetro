@@ -4,7 +4,7 @@ import WindowBar from './layout/WindowBar';
 import Sidebar from './layout/SideBar';
 import WorkBoard from './components/WorkBoard';
 import ItemPanel from './components/ItemPanel';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { useI18n } from './i18n';
 import ArchivePage from './pages/ArchivePage';
 import SettingsPage from './pages/SettingsPage';
@@ -14,12 +14,11 @@ import { useReleaseStore } from './stores/releases';
 import ReleaseNotice from './components/ReleaseNotice';
 import ToastViewport from './components/ToastViewport';
 import { PAGE_PATHS, PAGE_TITLES } from './constants/pages';
+import { usePage } from './hooks/usePage';
 
 function App() {
-  const { pathname } = useLocation();
   const { t } = useI18n();
-  const page = (Object.keys(PAGE_PATHS) as Array<keyof typeof PAGE_PATHS>)
-    .find((key) => PAGE_PATHS[key] === pathname.replace(/\/$/, '')) ?? 'board';
+  const page = usePage();
   const windowTitle = `${t(PAGE_TITLES[page])} · Cetro`;
   useEffect(() => {
     document.title = windowTitle;
