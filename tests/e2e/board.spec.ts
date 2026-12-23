@@ -329,11 +329,11 @@ test("attaches unparented children inline, supports undo, and prefills create ti
   await page.getByRole("button", { name: "Add child" }).click();
   const addChildInput = page.getByRole("combobox", { name: "Add child" });
   await addChildInput.fill("Unparented");
-  await expect(page.getByRole("button", { name: /Unparented project/ })).toBeVisible();
-  await page.getByRole("button", { name: /Unparented project/ }).click();
+  await expect(page.getByRole("option", { name: /Unparented project/ })).toBeVisible();
+  await page.getByRole("option", { name: /Unparented project/ }).click();
 
   await expect(page.getByRole("button", { name: /Unparented project/ }).first()).toBeVisible();
-  await expect(page.getByText("Added item #2")).toBeVisible();
+  await expect(page.getByText('Added item "Unparented project"')).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: /Unparented project/ }).first()).toBeHidden();
   await expect.poll(() =>
