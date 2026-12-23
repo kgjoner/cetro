@@ -23,6 +23,7 @@ import ItemBreadcrumb from './ItemBreadcrumb';
 import ItemRelations from './ItemRelations';
 import ErrorBoundary from './base/ErrorBoundary';
 import ItemTypeMenu from './ItemTypeMenu';
+import TagPicker from './TagPicker';
 
 export default function ItemPanel() {
   const { t, language } = useI18n();
@@ -135,6 +136,7 @@ export default function ItemPanel() {
               </div>
               <ItemTypeMenu />
             </div>
+            <TagPicker />
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_14rem] items-start gap-7 max-[56.25rem]:grid-cols-[minmax(0,1fr)_12.8rem] max-[40.625rem]:grid-cols-1">
             <div className="min-w-0">

@@ -6,6 +6,7 @@ import {
   type ItemInput,
   type ItemStatus,
   type ItemType,
+  type Tag,
 } from '../models/item';
 import { ITEM_TYPES, WORKFLOWS } from '../models/item';
 import {
@@ -24,6 +25,8 @@ type ItemState = {
   items: Item[];
   allItems: Item[];
   itemsType: ItemType | null;
+  tags: Tag[];
+  tagsLoading: boolean;
   loading: boolean;
   loadError: string | null;
   draggedId: number | null;
@@ -36,6 +39,12 @@ type ItemState = {
   loadCompletedItems: () => Promise<void>;
   loadRetentionPeriod: () => Promise<void>;
   setRetentionPeriod: (period: string) => Promise<void>;
+  loadTags: () => Promise<void>;
+  createTag: (name: string, color: string | null, workItemId?: number | null) => Promise<Tag | null>;
+  toggleTag: (tag: Tag) => Promise<void>;
+  updateTag: (id: number, name: string, color: string | null) => Promise<boolean>;
+  removeTag: (id: number, scope: 'keep' | 'active' | 'canceled') => Promise<boolean>;
+  restoreTag: (id: number) => Promise<boolean>;
   openCreate: (parentId?: number | null, title?: string) => void;
   openItem: (id: number) => void;
   backPanel: () => void;
@@ -53,6 +62,8 @@ type ItemState = {
   dismissHiddenParentNotice: () => void;
   childAttachToast: ChildAttachToast | null;
   dismissChildAttachToast: () => void;
+  restoredTagToast: string | null;
+  dismissRestoredTagToast: () => void;
   attachExistingChild: (id: number, parentId: number) => Promise<boolean>;
   undoAttachExistingChild: (id: number) => Promise<void>;
 };
@@ -68,6 +79,10 @@ type SavedItem = Item & { autoChangedParents?: ParentChange[] };
 
 let loadRequest = 0;
 let panelSession = 0;
+const normalizeItem = <T extends Item>(item: T): T => ({
+  ...item,
+  tags: item.tags ?? [],
+});
 
 localStorage.removeItem('cetro-board-type');
 
@@ -78,6 +93,8 @@ export const useItemStore = create<ItemState>((set, get) => ({
   items: [],
   allItems: [],
   itemsType: null,
+  tags: [],
+  tagsLoading: false,
   loading: true,
   loadError: null,
   draggedId: null,
@@ -85,6 +102,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
   panelHistory: [],
   saving: false,
   childAttachToast: null,
+  restoredTagToast: null,
 
   setActiveType: (type) =>
     set((state) =>
@@ -103,6 +121,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
       set({
         completedItems: results
           .flat()
+          .map(normalizeItem)
           .filter(
             (item) => item.status === 'Done' || item.status === 'Canceled',
           ),
@@ -134,11 +153,193 @@ export const useItemStore = create<ItemState>((set, get) => ({
     }
   },
 
+  loadTags: async () => {
+    set({ tagsLoading: true });
+    try {
+      set({ tags: await invoke<Tag[]>('list_tags') });
+    } catch (error) {
+      const message = errorText(error);
+      if (
+        !(message.includes('Unexpected') && message.includes('list_tags')) &&
+        message !== 'Unknown development command.'
+      )
+        set({ loadError: message });
+    } finally {
+      set({ tagsLoading: false });
+    }
+  },
+
+  createTag: async (name, color, workItemId = null) => {
+    try {
+      const result = await invoke<{ tag: Tag; restored: boolean }>('create_tag', {
+        name,
+        color,
+        colorProvided: color !== null,
+        workItemId,
+      });
+      const { panel } = get();
+      set((state) => ({
+        tags: [
+          ...state.tags.filter((tag) => tag.id !== result.tag.id),
+          result.tag,
+        ].sort((a, b) => a.name.localeCompare(b.name)),
+        restoredTagToast: result.restored ? result.tag.name : null,
+        panel:
+          workItemId !== null && panel?.kind === 'edit' && panel.item.id === workItemId
+            ? {
+                ...panel,
+                item: {
+                  ...panel.item,
+                  tags: [...panel.item.tags.filter((tag) => tag.id !== result.tag.id), result.tag],
+                },
+                input: {
+                  ...panel.input,
+                  tagIds: [...new Set([...panel.input.tagIds, result.tag.id])],
+                },
+              }
+            : panel?.kind === 'create'
+              ? {
+                  ...panel,
+                  input: {
+                    ...panel.input,
+                    tagIds: [...new Set([...panel.input.tagIds, result.tag.id])],
+                  },
+                }
+              : panel,
+      }));
+      if (workItemId !== null) {
+        set((state) => ({
+          items: state.items.map((item) =>
+            item.id === workItemId
+              ? { ...item, tags: [...item.tags.filter((tag) => tag.id !== result.tag.id), result.tag] }
+              : item,
+          ),
+          allItems: state.allItems.map((item) =>
+            item.id === workItemId
+              ? { ...item, tags: [...item.tags.filter((tag) => tag.id !== result.tag.id), result.tag] }
+              : item,
+          ),
+          completedItems: state.completedItems.map((item) =>
+            item.id === workItemId
+              ? { ...item, tags: [...item.tags.filter((tag) => tag.id !== result.tag.id), result.tag] }
+              : item,
+          ),
+        }));
+      }
+      return result.tag;
+    } catch (error) {
+      set({ loadError: errorText(error) });
+      return null;
+    }
+  },
+
+  toggleTag: async (tag) => {
+    const panel = get().panel;
+    if (!panel) return;
+    const attached = panel.input.tagIds.includes(tag.id);
+    if (panel.kind === 'create') {
+      get().updatePanel({
+        tagIds: attached
+          ? panel.input.tagIds.filter((id) => id !== tag.id)
+          : [...panel.input.tagIds, tag.id],
+      });
+      return;
+    }
+    try {
+      await invoke(attached ? 'detach_tag' : 'attach_tag', {
+        workItemId: panel.item.id,
+        tagId: tag.id,
+      });
+      const tags = attached
+        ? panel.item.tags.filter((candidate) => candidate.id !== tag.id)
+        : [...panel.item.tags, tag];
+      const tagIds = tags.map((candidate) => candidate.id);
+      set((state) => ({
+        items: state.items.map((item) => item.id === panel.item.id ? { ...item, tags } : item),
+        allItems: state.allItems.map((item) => item.id === panel.item.id ? { ...item, tags } : item),
+        completedItems: state.completedItems.map((item) => item.id === panel.item.id ? { ...item, tags } : item),
+        panel:
+          state.panel?.kind === 'edit' && state.panel.item.id === panel.item.id
+            ? {
+                ...state.panel,
+                item: { ...state.panel.item, tags },
+                input: { ...state.panel.input, tagIds },
+              }
+            : state.panel,
+      }));
+      await get().loadTags();
+    } catch (error) {
+      set({ loadError: errorText(error) });
+    }
+  },
+
+  updateTag: async (id, name, color) => {
+    try {
+      const updated = await invoke<Tag>('update_tag', { id, name, color });
+      set((state) => ({
+        tags: state.tags.map((tag) => tag.id === id ? updated : tag),
+        items: state.items.map((item) => ({
+          ...item,
+          tags: item.tags.map((tag) => tag.id === id ? updated : tag),
+        })),
+        allItems: state.allItems.map((item) => ({
+          ...item,
+          tags: item.tags.map((tag) => tag.id === id ? updated : tag),
+        })),
+        completedItems: state.completedItems.map((item) => ({
+          ...item,
+          tags: item.tags.map((tag) => tag.id === id ? updated : tag),
+        })),
+        panel:
+          state.panel?.kind === 'edit'
+            ? {
+                ...state.panel,
+                item: {
+                  ...state.panel.item,
+                  tags: state.panel.item.tags.map((tag) => tag.id === id ? updated : tag),
+                },
+              }
+            : state.panel,
+      }));
+      return true;
+    } catch (error) {
+      set({ loadError: errorText(error) });
+      return false;
+    }
+  },
+
+  removeTag: async (id, scope) => {
+    try {
+      await invoke('remove_tag', { id, scope });
+      await Promise.all([
+        get().loadTags(),
+        get().loadAllItems(),
+        get().loadItems(get().activeType),
+        get().loadCompletedItems(),
+      ]);
+      return true;
+    } catch (error) {
+      set({ loadError: errorText(error) });
+      return false;
+    }
+  },
+
+  restoreTag: async (id) => {
+    try {
+      await invoke('restore_tag', { id });
+      await Promise.all([get().loadTags(), get().loadAllItems()]);
+      return true;
+    } catch (error) {
+      set({ loadError: errorText(error) });
+      return false;
+    }
+  },
+
   loadItems: async (type) => {
     const request = ++loadRequest;
     set({ loading: true, loadError: null });
     try {
-      const items = await invoke<Item[]>('list_items', { itemType: type });
+      const items = (await invoke<Item[]>('list_items', { itemType: type })).map(normalizeItem);
       if (request === loadRequest && get().activeType === type)
         set({ items: items.sort(byCreation), itemsType: type });
     } catch (error) {
@@ -157,7 +358,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
           invoke<Item[]>('list_items', { itemType }),
         ),
       );
-      set({ allItems: results.flat() });
+      set({ allItems: results.flat().map(normalizeItem) });
     } catch (error) {
       set({ loadError: errorText(error) });
     }
@@ -244,10 +445,10 @@ export const useItemStore = create<ItemState>((set, get) => ({
       : 'Backlog';
     set({ saving: true, loadError: null });
     try {
-      const saved = await invoke<SavedItem>('update_item', {
+      const saved = normalizeItem(await invoke<SavedItem>('update_item', {
         id: panel.item.id,
         input: { ...itemToInput(panel.item), type, status },
-      });
+      }));
       get().applyParentChanges(saved);
       set((state) => ({
         items: [
@@ -318,16 +519,18 @@ export const useItemStore = create<ItemState>((set, get) => ({
         snapshot.input.targetDate == null
           ? null
           : String(snapshot.input.targetDate),
+      tagIds: snapshot.input.tagIds.map(Number),
     };
     set({ saving: true, loadError: null, hiddenParentNotice: false });
     try {
-      const saved =
+      const saved = normalizeItem(
         snapshot.kind === 'create'
           ? await invoke<SavedItem>('create_item', { input: submittedInput })
           : await invoke<SavedItem>('update_item', {
               id: snapshot.item.id,
               input: submittedInput,
-            });
+            }),
+      );
       if (
         snapshot.kind === 'create' &&
         localStorage.getItem('cetro-board-hide-inactive') === 'true' &&
@@ -409,10 +612,10 @@ export const useItemStore = create<ItemState>((set, get) => ({
           : state.panel,
     }));
     try {
-      const updated = await invoke<SavedItem>('update_item', {
+      const updated = normalizeItem(await invoke<SavedItem>('update_item', {
         id,
         input: { ...itemToInput(original), status },
-      });
+      }));
       get().applyParentChanges(updated);
       set((state) => ({
         items: state.items
@@ -499,10 +702,10 @@ export const useItemStore = create<ItemState>((set, get) => ({
           : state.panel,
     }));
     try {
-      const saved = await invoke<SavedItem>('update_item', {
+      const saved = normalizeItem(await invoke<SavedItem>('update_item', {
         id,
         input: { ...itemToInput(original), parentId },
-      });
+      }));
       get().applyParentChanges(saved);
       set((state) => ({
         items: state.items
@@ -594,10 +797,10 @@ export const useItemStore = create<ItemState>((set, get) => ({
       childAttachToast: null,
     }));
     try {
-      const saved = await invoke<SavedItem>('update_item', {
+      const saved = normalizeItem(await invoke<SavedItem>('update_item', {
         id,
         input: { ...itemToInput(original), parentId: null },
-      });
+      }));
       get().applyParentChanges(saved);
       set((state) => ({
         items: state.items
@@ -656,6 +859,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
   hiddenParentNotice: false,
   dismissHiddenParentNotice: () => set({ hiddenParentNotice: false }),
   dismissChildAttachToast: () => set({ childAttachToast: null }),
+  dismissRestoredTagToast: () => set({ restoredTagToast: null }),
   applyParentChanges: (saved) => {
     const changes = saved.autoChangedParents;
     if (!changes?.length) return;

@@ -7,6 +7,7 @@ import { languageNames, type LanguagePreference, useI18n } from '../i18n';
 import DataSettings from '../components/DataSettings';
 import ReleaseSettings from '../components/ReleaseSettings';
 import { useSearchParams } from 'react-router-dom';
+import TagPicker from '../components/TagPicker';
 
 const periods = [
   ['day', '1 day'],
@@ -91,6 +92,14 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      <section id="tags" className="mb-8 max-w-[45rem] scroll-mt-6">
+        <h2 className="font-semibold">{t('Tags')}</h2>
+        <p className="mt-1 text-label text-muted">
+          {t('Shared labels for every level of work.')}
+        </p>
+        <hr className="my-4 border-border" />
+        <TagPicker mode="settings" />
+      </section>
       <DataSettings />
       <ReleaseSettings />
     </div>
