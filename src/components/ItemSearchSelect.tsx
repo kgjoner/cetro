@@ -1,24 +1,56 @@
-import { useId, useState } from 'react';
-import type { Item } from '../models/item';
+import { useEffect, useId, useState } from 'react';
+import type { BoardParent, Item } from '../models/item';
 import { useI18n } from '../i18n';
 import ItemTypeIcon from './ItemTypeIcon';
 
 type Props = {
   items: Item[];
-  selected: Item | undefined;
+  selected: Item | BoardParent | undefined;
   onSelect: (id: number | null) => void;
   onOpen?: (id: number) => void;
   label: string;
   placeholder: string;
+  onSearch?: (query: string) => Promise<Item[]>;
 };
 
-export default function ItemSearchSelect({ items, selected, onSelect, onOpen, label, placeholder }: Props) {
+export default function ItemSearchSelect({
+  items,
+  selected,
+  onSelect,
+  onOpen,
+  label,
+  placeholder,
+  onSearch,
+}: Props) {
   const { t } = useI18n();
   const id = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const matches = items.filter((item) => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const [remoteMatches, setRemoteMatches] = useState<Item[]>([]);
+  useEffect(() => {
+    if (!onSearch) return;
+    const normalized = query.trim();
+    if (!normalized) {
+      setRemoteMatches([]);
+      return;
+    }
+    let cancelled = false;
+    const timeout = window.setTimeout(() => {
+      void onSearch(normalized).then((matches) => {
+        if (!cancelled) setRemoteMatches(matches);
+      });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [onSearch, query]);
+  const matches = onSearch
+    ? remoteMatches
+    : items.filter((item) =>
+        item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+      );
 
   function select(item: Item) {
     onSelect(item.id);

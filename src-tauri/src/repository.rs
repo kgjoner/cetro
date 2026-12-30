@@ -1,6 +1,10 @@
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
+use std::collections::HashMap;
 
-use crate::{AppError, ChangedParent, CreateTagResult, Item, ItemInput, ItemStatus, ItemType, Tag};
+use crate::{
+    AppError, BoardParent, ChangedParent, CreateTagResult, Item, ItemDetails, ItemInput,
+    ItemPage, ItemStatus, ItemType, Tag,
+};
 
 pub(crate) struct Repository {
     connection: Connection,
@@ -37,6 +41,9 @@ impl Repository {
         if version < 6 {
             connection.execute_batch(include_str!("../migrations/006_tags.sql"))?;
         }
+        if version < 7 {
+            connection.execute_batch(include_str!("../migrations/007_item_query_indexes.sql"))?;
+        }
         Ok(Self { connection })
     }
 
@@ -47,10 +54,232 @@ impl Repository {
         )?;
         let rows = statement.query_map([item_type.as_str()], row_to_item)?;
         let mut items = rows.collect::<Result<Vec<_>, _>>()?;
+        self.hydrate_tags(&mut items)?;
         for item in &mut items {
-            item.tags = self.tags_for_item(item.id)?;
+            self.decorate_board_context(item)?;
         }
         Ok(items)
+    }
+
+    pub(crate) fn list_archive_items(
+        &self,
+        status: Option<ItemStatus>,
+        item_type: Option<ItemType>,
+        query: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<ItemPage, AppError> {
+        let mut conditions = vec!["status IN ('Done', 'Canceled')".to_string()];
+        let mut params: Vec<String> = Vec::new();
+        if let Some(status) = status {
+            if status != ItemStatus::Done && status != ItemStatus::Canceled {
+                return Err(AppError::Invalid(
+                    "Archive status must be Done or Canceled.".into(),
+                ));
+            }
+            conditions.push(format!("status = ?{}", params.len() + 1));
+            params.push(status.as_str().to_string());
+        }
+        if let Some(item_type) = item_type {
+            conditions.push(format!("item_type = ?{}", params.len() + 1));
+            params.push(item_type.as_str().to_string());
+        }
+        let normalized_query = query.trim().to_lowercase();
+        if !normalized_query.is_empty() {
+            conditions.push(format!(
+                "LOWER(title) LIKE '%' || LOWER(?{}) || '%' ",
+                params.len() + 1
+            ));
+            params.push(normalized_query);
+        }
+        let where_clause = conditions.join(" AND ");
+
+        let count_sql = format!("SELECT COUNT(*) FROM items WHERE {where_clause}");
+        let total = self.connection.query_row(
+            &count_sql,
+            params_from_iter(params.iter()),
+            |row| row.get(0),
+        )?;
+
+        let mut list_params = params.clone();
+        list_params.push(limit.max(1).to_string());
+        list_params.push(offset.max(0).to_string());
+        let list_sql = format!(
+            "SELECT id, item_type, title, status, description, start_date, due_date,
+                    target_date, created_at, updated_at, completed_at, priority, color, parent_id
+             FROM items
+             WHERE {where_clause}
+             ORDER BY updated_at DESC, id DESC
+             LIMIT ?{} OFFSET ?{}",
+            list_params.len() - 1,
+            list_params.len(),
+        );
+        let mut statement = self.connection.prepare(&list_sql)?;
+        let rows = statement.query_map(
+            params_from_iter(list_params.iter()),
+            row_to_item,
+        )?;
+        let mut items = rows.collect::<Result<Vec<_>, _>>()?;
+        self.hydrate_tags(&mut items)?;
+        for item in &mut items {
+            self.decorate_board_context(item)?;
+        }
+        Ok(ItemPage { items, total })
+    }
+
+    pub(crate) fn search_items(
+        &self,
+        query: &str,
+        item_type: Option<ItemType>,
+        limit: i64,
+    ) -> Result<Vec<Item>, AppError> {
+        let normalized_query = query.trim().to_lowercase();
+        if normalized_query.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut conditions = vec!["LOWER(title) LIKE '%' || LOWER(?1) || '%'".to_string()];
+        let mut params: Vec<String> = vec![normalized_query];
+        if let Some(item_type) = item_type {
+            conditions.push(format!("item_type = ?{}", params.len() + 1));
+            params.push(item_type.as_str().to_string());
+        }
+        params.push(limit.clamp(1, 100).to_string());
+        let sql = format!(
+            "SELECT id, item_type, title, status, description, start_date, due_date,
+                    target_date, created_at, updated_at, completed_at, priority, color, parent_id
+             FROM items
+             WHERE {}
+             ORDER BY updated_at DESC, id DESC
+             LIMIT ?{}",
+            conditions.join(" AND "),
+            params.len(),
+        );
+        let mut statement = self.connection.prepare(&sql)?;
+        let rows = statement.query_map(params_from_iter(params.iter()), row_to_item)?;
+        let mut items = rows.collect::<Result<Vec<_>, _>>()?;
+        self.hydrate_tags(&mut items)?;
+        for item in &mut items {
+            self.decorate_board_context(item)?;
+        }
+        Ok(items)
+    }
+
+    pub(crate) fn item_details(&self, id: i64) -> Result<Option<ItemDetails>, AppError> {
+        let Some(mut item) = self.get_item(id)? else {
+            return Ok(None);
+        };
+        let inherited_color = self.inherited_color(id)?;
+        let nearest_parent = self.nearest_parent(item.parent_id)?;
+        let hierarchy = self.item_hierarchy(id)?;
+        let children = self.direct_children(id)?;
+        self.decorate_board_context(&mut item)?;
+        Ok(Some(ItemDetails {
+            item,
+            nearest_parent,
+            inherited_color,
+            hierarchy,
+            children,
+        }))
+    }
+
+    pub(crate) fn item_hierarchy(&self, id: i64) -> Result<Vec<Item>, AppError> {
+        let mut statement = self.connection.prepare(
+            "WITH RECURSIVE hierarchy(id, depth) AS (
+                SELECT parent_id, 1
+                FROM items
+                WHERE id = ?1 AND parent_id IS NOT NULL
+                UNION ALL
+                SELECT i.parent_id, h.depth + 1
+                FROM items i
+                JOIN hierarchy h ON i.id = h.id
+                WHERE i.parent_id IS NOT NULL
+             )
+             SELECT i.id, i.item_type, i.title, i.status, i.description,
+                    i.start_date, i.due_date, i.target_date, i.created_at,
+                    i.updated_at, i.completed_at, i.priority, i.color, i.parent_id
+             FROM hierarchy h
+             JOIN items i ON i.id = h.id
+             ORDER BY h.depth DESC, i.id ASC",
+        )?;
+        let rows = statement.query_map([id], row_to_item)?;
+        let mut items = rows.collect::<Result<Vec<_>, _>>()?;
+        self.hydrate_tags(&mut items)?;
+        for item in &mut items {
+            self.decorate_board_context(item)?;
+        }
+        Ok(items)
+    }
+
+    fn direct_children(&self, id: i64) -> Result<Vec<Item>, AppError> {
+        let mut statement = self.connection.prepare(
+            "SELECT id, item_type, title, status, description, start_date, due_date,
+                    target_date, created_at, updated_at, completed_at, priority, color, parent_id
+             FROM items
+             WHERE parent_id = ?1
+             ORDER BY created_at ASC, id ASC",
+        )?;
+        let rows = statement.query_map([id], row_to_item)?;
+        let mut items = rows.collect::<Result<Vec<_>, _>>()?;
+        self.hydrate_tags(&mut items)?;
+        for item in &mut items {
+            self.decorate_board_context(item)?;
+        }
+        Ok(items)
+    }
+
+    fn nearest_parent(&self, parent_id: Option<i64>) -> Result<Option<BoardParent>, AppError> {
+        let Some(parent_id) = parent_id else {
+            return Ok(None);
+        };
+        let mut statement = self.connection.prepare(
+            "SELECT id, item_type, title, status, color, parent_id
+             FROM items WHERE id = ?1",
+        )?;
+        let parent = statement
+            .query_row([parent_id], |row| {
+                let item_type: String = row.get(1)?;
+                let status: String = row.get(3)?;
+                Ok(BoardParent {
+                    id: row.get(0)?,
+                    item_type: item_type.parse::<ItemType>().map_err(to_sql_error)?,
+                    title: row.get(2)?,
+                    status: status.parse::<ItemStatus>().map_err(to_sql_error)?,
+                    color: row.get(4)?,
+                    parent_id: row.get(5)?,
+                })
+            })
+            .optional()?;
+        Ok(parent)
+    }
+
+    fn inherited_color(&self, id: i64) -> Result<Option<String>, AppError> {
+        self.connection
+            .query_row(
+                "WITH RECURSIVE ancestors(id, parent_id, color) AS (
+                    SELECT id, parent_id, color
+                    FROM items
+                    WHERE id = (SELECT parent_id FROM items WHERE id = ?1)
+                    UNION ALL
+                    SELECT i.id, i.parent_id, i.color
+                    FROM items i
+                    JOIN ancestors a ON i.id = a.parent_id
+                 )
+                 SELECT color
+                 FROM ancestors
+                 WHERE color IS NOT NULL
+                 LIMIT 1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(AppError::from)
+    }
+
+    fn decorate_board_context(&self, item: &mut Item) -> Result<(), AppError> {
+        item.nearest_parent = self.nearest_parent(item.parent_id)?;
+        item.inherited_color = self.inherited_color(item.id)?;
+        Ok(())
     }
 
     pub(crate) fn create_item(
@@ -227,6 +456,7 @@ impl Repository {
         ).optional()?;
         if let Some(item) = &mut item {
             item.tags = self.tags_for_item(id)?;
+            self.decorate_board_context(item)?;
         }
         Ok(item)
     }
@@ -453,6 +683,61 @@ impl Repository {
         rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
     }
 
+    fn tags_for_items(&self, item_ids: &[i64]) -> Result<HashMap<i64, Vec<Tag>>, AppError> {
+        if item_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let placeholders = item_ids
+            .iter()
+            .enumerate()
+            .map(|(index, _)| format!("?{}", index + 1))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT wit.work_item_id, t.id, t.name, t.color, t.removed_at,
+                    t.created_at, t.updated_at,
+                    COALESCE((SELECT COUNT(*) FROM work_item_tags wit2 JOIN items i2
+                        ON i2.id = wit2.work_item_id WHERE wit2.tag_id = t.id
+                        AND i2.status NOT IN ('Done', 'Canceled')), 0),
+                    COALESCE((SELECT COUNT(*) FROM work_item_tags wit3 JOIN items i3
+                        ON i3.id = wit3.work_item_id WHERE wit3.tag_id = t.id
+                        AND i3.status IN ('Done', 'Canceled')), 0)
+             FROM tags t JOIN work_item_tags wit ON wit.tag_id = t.id
+             WHERE wit.work_item_id IN ({placeholders})
+             ORDER BY wit.work_item_id, LOWER(TRIM(t.name)), t.id"
+        ))?;
+        let rows = statement.query_map(params_from_iter(item_ids.iter()), |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                Tag {
+                    id: row.get(1)?,
+                    name: row.get(2)?,
+                    color: row.get(3)?,
+                    removed_at: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                    open_item_count: row.get(7)?,
+                    finished_item_count: row.get(8)?,
+                },
+            ))
+        })?;
+        let mut tags_by_item: HashMap<i64, Vec<Tag>> = HashMap::new();
+        for row in rows {
+            let (item_id, tag) = row?;
+            tags_by_item.entry(item_id).or_default().push(tag);
+        }
+        Ok(tags_by_item)
+    }
+
+    fn hydrate_tags(&self, items: &mut [Item]) -> Result<(), AppError> {
+        let ids = items.iter().map(|item| item.id).collect::<Vec<_>>();
+        let mut tags_by_item = self.tags_for_items(&ids)?;
+        for item in items {
+            item.tags = tags_by_item.remove(&item.id).unwrap_or_default();
+        }
+        Ok(())
+    }
+
     fn get_tag(&self, id: i64) -> Result<Tag, AppError> {
         self.connection
             .query_row(
@@ -528,6 +813,8 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         parent_id: row.get(13)?,
         auto_changed_parents: Vec::new(),
         tags: Vec::new(),
+        nearest_parent: None,
+        inherited_color: None,
     })
 }
 
@@ -613,6 +900,99 @@ mod tests {
         assert_eq!(tasks[0].created_at, "2026-12-13T12:00:00Z");
         assert_eq!(tasks[0].updated_at, tasks[0].created_at);
         assert_eq!(repository.list_items(ItemType::Goal).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn loads_nearest_parent_inherited_color_and_full_ancestor_hierarchy() {
+        let repository = repository();
+        let mut goal = input(ItemType::Goal, "Goal", ItemStatus::Active);
+        goal.color = Some("#123456".into());
+        let goal = repository
+            .create_item(&goal, "Goal", "2026-12-13T12:00:00Z")
+            .unwrap();
+
+        let mut project = input(ItemType::Project, "Project", ItemStatus::Active);
+        project.parent_id = Some(goal.id);
+        let project = repository
+            .create_item(&project, "Project", "2026-12-13T12:01:00Z")
+            .unwrap();
+
+        let mut task = input(ItemType::Task, "Task", ItemStatus::Backlog);
+        task.parent_id = Some(project.id);
+        let task = repository
+            .create_item(&task, "Task", "2026-12-13T12:02:00Z")
+            .unwrap();
+
+        let details = repository.item_details(task.id).unwrap().unwrap();
+        assert_eq!(details.nearest_parent.unwrap().id, project.id);
+        assert_eq!(details.inherited_color.as_deref(), Some("#123456"));
+        assert_eq!(
+            details
+                .hierarchy
+                .iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>(),
+            vec![goal.id, project.id]
+        );
+
+        let tasks = repository.list_items(ItemType::Task).unwrap();
+        let listed_task = tasks.iter().find(|item| item.id == task.id).unwrap();
+        assert_eq!(listed_task.nearest_parent.as_ref().unwrap().id, project.id);
+        assert_eq!(listed_task.inherited_color.as_deref(), Some("#123456"));
+    }
+
+    #[test]
+    fn archives_and_searches_in_sql_with_filters() {
+        let repository = repository();
+        let mut done = input(ItemType::Task, "Ship release", ItemStatus::Done);
+        done.description = "Finished work".into();
+        repository
+            .create_item(&done, "Ship release", "2026-12-13T12:00:00Z")
+            .unwrap();
+        repository
+            .create_item(
+                &input(ItemType::Task, "Canceled draft", ItemStatus::Canceled),
+                "Canceled draft",
+                "2026-12-14T12:00:00Z",
+            )
+            .unwrap();
+        repository
+            .create_item(
+                &input(ItemType::Project, "Archive project", ItemStatus::Done),
+                "Archive project",
+                "2026-12-15T12:00:00Z",
+            )
+            .unwrap();
+
+        let done_page = repository
+            .list_archive_items(
+                Some(ItemStatus::Done),
+                Some(ItemType::Task),
+                "release",
+                50,
+                0,
+            )
+            .unwrap();
+        assert_eq!(done_page.total, 1);
+        assert_eq!(done_page.items[0].title, "Ship release");
+
+        let canceled = repository
+            .list_archive_items(
+                Some(ItemStatus::Canceled),
+                None,
+                "",
+                50,
+                0,
+            )
+            .unwrap();
+        assert_eq!(canceled.total, 1);
+        assert_eq!(canceled.items[0].title, "Canceled draft");
+
+        let matches = repository
+            .search_items("archive", Some(ItemType::Project), 20)
+            .unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].title, "Archive project");
     }
 
     #[test]

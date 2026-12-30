@@ -1,6 +1,6 @@
 import { CalendarIcon, HistoryIcon } from '../assets/Icons';
 import { formatDate, formatRelative } from '../utils/formatters';
-import type { Item } from '../models/item';
+import type { BoardParent, Item } from '../models/item';
 import { useI18n } from '../i18n';
 import PriorityMark from './PriorityMark';
 import ItemTypeIcon from './ItemTypeIcon';
@@ -22,7 +22,7 @@ export default function ItemCard({
   draggedId: number | null;
   setDraggedId: (id: number | null) => void;
   openItem: (id: number) => void;
-  parent?: Item;
+  parent?: BoardParent;
   childrenItems?: Item[];
   color?: string | null;
   lean?: boolean;

@@ -188,6 +188,39 @@ struct Item {
     tags: Vec<Tag>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     auto_changed_parents: Vec<ChangedParent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nearest_parent: Option<BoardParent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inherited_color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BoardParent {
+    id: i64,
+    #[serde(rename = "type")]
+    item_type: ItemType,
+    title: String,
+    status: ItemStatus,
+    color: Option<String>,
+    parent_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ItemDetails {
+    item: Item,
+    nearest_parent: Option<BoardParent>,
+    inherited_color: Option<String>,
+    hierarchy: Vec<Item>,
+    children: Vec<Item>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ItemPage {
+    items: Vec<Item>,
+    total: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -344,6 +377,67 @@ fn list_items(item_type: String, state: State<'_, AppState>) -> Result<Vec<Item>
     let item_type = ItemType::from_str(&item_type).map_err(String::from)?;
     lock_repository(&state)
         .and_then(|repository| repository.list_items(item_type))
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn get_item_details(id: i64, state: State<'_, AppState>) -> Result<Option<ItemDetails>, String> {
+    lock_repository(&state)
+        .and_then(|repository| repository.item_details(id))
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn get_item_hierarchy(id: i64, state: State<'_, AppState>) -> Result<Vec<Item>, String> {
+    lock_repository(&state)
+        .and_then(|repository| repository.item_hierarchy(id))
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn list_archive_items(
+    status: Option<String>,
+    item_type: Option<String>,
+    query: Option<String>,
+    limit: i64,
+    offset: i64,
+    state: State<'_, AppState>,
+) -> Result<ItemPage, String> {
+    let status = status
+        .map(|value| ItemStatus::from_str(&value).map_err(String::from))
+        .transpose()?;
+    let item_type = item_type
+        .map(|value| ItemType::from_str(&value).map_err(String::from))
+        .transpose()?;
+    lock_repository(&state)
+        .and_then(|repository| {
+            repository.list_archive_items(
+                status,
+                item_type,
+                query.as_deref().unwrap_or_default(),
+                limit,
+                offset,
+            )
+        })
+        .map_err(String::from)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+fn search_items(
+    query: String,
+    item_type: Option<String>,
+    limit: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<Item>, String> {
+    let item_type = item_type
+        .map(|value| ItemType::from_str(&value).map_err(String::from))
+        .transpose()?;
+    lock_repository(&state)
+        .and_then(|repository| repository.search_items(&query, item_type, limit))
         .map_err(String::from)
 }
 
@@ -616,6 +710,10 @@ pub fn run() {
             releases::check_release,
             releases::open_release,
             list_items,
+            get_item_details,
+            get_item_hierarchy,
+            list_archive_items,
+            search_items,
             create_item,
             update_item,
             list_tags,

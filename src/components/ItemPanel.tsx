@@ -29,6 +29,11 @@ export default function ItemPanel() {
   const { t, language } = useI18n();
   const panel = useItemStore((state) => state.panel);
   const allItems = useItemStore((state) => state.allItems);
+  const itemDetails = useItemStore((state) =>
+    panel?.kind === 'edit'
+      ? state.itemDetailsById[panel.item.id]
+      : undefined,
+  );
   const saving = useItemStore((state) => state.saving);
   const updatePanel = useItemStore((state) => state.updatePanel);
   const savePanel = useItemStore((state) => state.savePanel);
@@ -75,7 +80,10 @@ export default function ItemPanel() {
   const update = (patch: Partial<ItemInput>) => updatePanel(patch);
   if (!panel) return null;
   const input = panel.input;
-  const inherited = !input.color && inheritedColor(input, new Map(allItems.map((item) => [item.id, item])));
+  const inherited = itemDetails?.inheritedColor ??
+    (!input.color
+      ? inheritedColor(input, new Map(allItems.map((item) => [item.id, item])))
+      : null);
   const item = panel.kind === 'edit' ? panel.item : null;
   const titleInvalid = input.title.trim().length === 0;
 

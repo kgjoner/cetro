@@ -16,21 +16,23 @@ const compareChildren = (a: Item, b: Item) =>
 export default function ItemRelations({ item }: { item: Item | null }) {
   const { t } = useI18n();
   const allItems = useItemStore((state) => state.allItems);
-  const loadAllItems = useItemStore((state) => state.loadAllItems);
   const updatePanel = useItemStore((state) => state.updatePanel);
   const openItem = useItemStore((state) => state.openItem);
+  const searchItems = useItemStore((state) => state.searchItems);
   const panel = useItemStore((state) => state.panel);
+  const itemDetails = useItemStore((state) =>
+    item?.id === undefined ? undefined : state.itemDetailsById[item.id],
+  );
   const input = panel?.input;
   const [showAll, setShowAll] = useState(false);
   const [modalQuery, setModalQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(20);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    void loadAllItems();
-  }, [loadAllItems]);
   const currentId = item?.id;
-  const parent = allItems.find((candidate) => candidate.id === input?.parentId);
+  const parent =
+    itemDetails?.nearestParent ??
+    allItems.find((candidate) => candidate.id === input?.parentId);
   const candidates = useMemo(() => {
     const descendants = new Set<number>();
     let frontier = [currentId].filter((id): id is number => id !== undefined);
@@ -52,8 +54,8 @@ export default function ItemRelations({ item }: { item: Item | null }) {
         typeRank[candidate.type] < typeRank[input?.type ?? 'Task'],
     );
   }, [allItems, currentId, input?.type]);
-  const children = allItems
-    .filter((candidate) => candidate.parentId === currentId)
+  const children = (itemDetails?.children ??
+    allItems.filter((candidate) => candidate.parentId === currentId))
     .sort(compareChildren);
   const matchingChildren = children.filter((candidate) =>
     candidate.title.toLowerCase().includes(modalQuery.toLowerCase()),
@@ -93,6 +95,7 @@ export default function ItemRelations({ item }: { item: Item | null }) {
             onOpen={openItem}
             label={t('Search parent items')}
             placeholder={t('Search parent items…')}
+            onSearch={(query) => searchItems(query)}
           />
         </div>
       ) : (

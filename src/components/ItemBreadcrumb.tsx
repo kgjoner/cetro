@@ -24,9 +24,13 @@ export default function ItemBreadcrumb({
 }) {
   const { t } = useI18n();
   const allItems = useItemStore((state) => state.allItems);
+  const itemDetails = useItemStore((state) =>
+    itemId === undefined ? undefined : state.itemDetailsById[itemId],
+  );
   const openItem = useItemStore((state) => state.openItem);
   const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const parents = useMemo(() => {
+    if (itemDetails?.hierarchy) return itemDetails.hierarchy;
     const visited = new Set<number>(itemId === undefined ? [] : [itemId]);
     const ancestors = [];
     let id = input.parentId;
@@ -38,7 +42,7 @@ export default function ItemBreadcrumb({
       id = parent.parentId;
     }
     return ancestors.reverse();
-  }, [byId, input.parentId, itemId]);
+  }, [byId, input.parentId, itemId, itemDetails]);
 
   return (
     <nav aria-label={t('Item breadcrumb')} className="mb-4 text-caption text-muted">
@@ -55,7 +59,13 @@ export default function ItemBreadcrumb({
               <ItemTypeIcon
                 type={parent.type}
                 className="size-4 shrink-0"
-                style={{ color: effectiveColor(parent, byId) ?? undefined }}
+                style={{
+                  color:
+                    parent.color ??
+                    parent.inheritedColor ??
+                    effectiveColor(parent, byId) ??
+                    undefined,
+                }}
               />
               <span className="truncate">{shortTitle(parent.title)}</span>
             </button>
@@ -68,7 +78,13 @@ export default function ItemBreadcrumb({
           <ItemTypeIcon
             type={input.type}
             className="size-4 shrink-0"
-            style={{ color: input.color ?? inheritedColor(input, byId) ?? undefined }}
+            style={{
+              color:
+                input.color ??
+                itemDetails?.inheritedColor ??
+                inheritedColor(input, byId) ??
+                undefined,
+            }}
           />
           {t(input.type)}
         </li>

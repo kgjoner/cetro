@@ -5,36 +5,27 @@ import SelectField from '../components/base/SelectField';
 import CompletedItemsList from './CompletedItemsList';
 import { useI18n } from '../i18n';
 import { PAGE_TITLES } from '../constants/pages';
-import { indexChildren } from '../utils/item';
 
 export default function ArchivePage() {
   const { t } = useI18n();
   const items = useItemStore((state) => state.completedItems);
   const loading = useItemStore((state) => state.loading);
   const loadCompletedItems = useItemStore((state) => state.loadCompletedItems);
-  const loadAllItems = useItemStore((state) => state.loadAllItems);
-  const allItems = useItemStore((state) => state.allItems);
-  const itemsById = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
-  const childrenByParent = useMemo(() => indexChildren(allItems), [allItems]);
   const openItem = useItemStore((state) => state.openItem);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('All types');
   useEffect(() => {
-    void loadCompletedItems();
-    void loadAllItems();
-  }, [loadCompletedItems, loadAllItems]);
+    const timeout = window.setTimeout(() => {
+      void loadCompletedItems({ query, type });
+    }, 150);
+    return () => window.clearTimeout(timeout);
+  }, [loadCompletedItems, query, type]);
 
   const filtered = useMemo(
     () =>
       items
-        .filter((item) => type === 'All types' || item.type === type)
-        .filter((item) =>
-          item.title
-            .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase()),
-        )
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
-    [items, query, type],
+    [items],
   );
   const done = filtered.filter((item) => item.status === 'Done');
   const canceled = filtered.filter((item) => item.status === 'Canceled');
@@ -76,13 +67,11 @@ export default function ArchivePage() {
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-5 max-[47.5rem]:grid-cols-1">
-          <CompletedItemsList title="Done" items={done} openItem={openItem} itemsById={itemsById} childrenByParent={childrenByParent} />
+          <CompletedItemsList title="Done" items={done} openItem={openItem} />
           <CompletedItemsList
             title="Canceled"
             items={canceled}
             openItem={openItem}
-            itemsById={itemsById}
-            childrenByParent={childrenByParent}
           />
         </div>
       )}

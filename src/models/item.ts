@@ -54,6 +54,30 @@ export type Item = {
   updatedAt: string;
   completedAt: string | null;
   tags: Tag[];
+  nearestParent?: BoardParent | null;
+  inheritedColor?: string | null;
+};
+
+export type BoardParent = {
+  id: number;
+  type: ItemType;
+  title: string;
+  status: ItemStatus;
+  color: string | null;
+  parentId: number | null;
+};
+
+export type ItemDetails = {
+  item: Item;
+  nearestParent: BoardParent | null;
+  inheritedColor: string | null;
+  hierarchy: Item[];
+  children: Item[];
+};
+
+export type ItemPage = {
+  items: Item[];
+  total: number;
 };
 
 export type ItemInput = Omit<Item, "id" | "createdAt" | "updatedAt" | "completedAt" | "tags"> & {

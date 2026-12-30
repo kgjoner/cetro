@@ -33,6 +33,7 @@ export default function WorkBoardToolBar({
   const activeType = useItemStore((state) => state.activeType);
   const setActiveType = useItemStore((state) => state.setActiveType);
   const allItems = useItemStore((state) => state.allItems);
+  const searchItems = useItemStore((state) => state.searchItems);
   const [filterOpen, setFilterOpen] = useState(false);
   const candidates = useMemo(() => {
     return allItems.filter(
@@ -105,6 +106,7 @@ export default function WorkBoardToolBar({
               onSelect={onParentChange}
               label={t('Filter by parent')}
               placeholder={t('Filter by parent')}
+              onSearch={(query) => searchItems(query)}
             />
           </div>
         </div>
