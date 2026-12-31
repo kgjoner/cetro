@@ -1,4 +1,4 @@
-use crate::{repository::Repository, AppError};
+use crate::{contexts::work::infra::repository::Repository, AppError};
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{

@@ -9,11 +9,6 @@ const REPOSITORY: &str = match option_env!("CETRO_GITHUB_REPOSITORY") {
     None => "kgjoner/cetro",
 };
 
-#[cfg(feature = "desktop")]
-fn release_page(version: &Version) -> String {
-    format!("https://github.com/{REPOSITORY}/releases/tag/v{version}")
-}
-
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ReleaseKind {
@@ -25,30 +20,17 @@ pub(crate) enum ReleaseKind {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReleaseInfo {
-    current_version: String,
-    available: Option<AvailableRelease>,
+    pub(crate) current_version: String,
+    pub(crate) available: Option<AvailableRelease>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AvailableRelease {
-    version: String,
-    kind: ReleaseKind,
-    notes: String,
-    url: String,
-}
-
-fn classify(current: &Version, candidate: &Version) -> Option<ReleaseKind> {
-    if !candidate.pre.is_empty() || !candidate.build.is_empty() || candidate <= current {
-        return None;
-    }
-    Some(if candidate.major > current.major {
-        ReleaseKind::Major
-    } else if candidate.minor > current.minor {
-        ReleaseKind::Minor
-    } else {
-        ReleaseKind::Patch
-    })
+    pub(crate) version: String,
+    pub(crate) kind: ReleaseKind,
+    pub(crate) notes: String,
+    pub(crate) url: String,
 }
 
 #[cfg(feature = "desktop")]
@@ -61,7 +43,6 @@ struct GitHubRelease {
 }
 
 #[cfg(feature = "desktop")]
-#[tauri::command]
 pub(crate) async fn check_release() -> Result<ReleaseInfo, String> {
     let current = Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()
@@ -94,12 +75,7 @@ pub(crate) async fn check_release() -> Result<ReleaseInfo, String> {
         if release.draft || release.prerelease {
             None
         } else {
-            classify(&current, &candidate).map(|kind| AvailableRelease {
-                version: candidate.to_string(),
-                kind,
-                notes: release.body.unwrap_or_default(),
-                url: release_page(&candidate),
-            })
+            available_release(&current, &candidate, release.body, REPOSITORY)
         }
     };
     Ok(ReleaseInfo {
@@ -109,14 +85,13 @@ pub(crate) async fn check_release() -> Result<ReleaseInfo, String> {
 }
 
 #[cfg(feature = "desktop")]
-#[tauri::command]
 pub(crate) async fn open_release(version: String) -> Result<(), String> {
     let version = Version::parse(&version).map_err(|_| "Invalid release version.".to_string())?;
     if !version.pre.is_empty() || !version.build.is_empty() {
         return Err("Invalid release version.".into());
     }
-    let url = release_page(&version);
-    tauri::async_runtime::spawn_blocking(move || {
+    let url = release_page(REPOSITORY, &version);
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         #[cfg(target_os = "windows")]
         let result = std::process::Command::new("rundll32")
             .args(["url.dll,FileProtocolHandler", &url])
@@ -134,6 +109,37 @@ pub(crate) async fn open_release(version: String) -> Result<(), String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+pub(crate) fn release_page(repository: &str, version: &Version) -> String {
+    format!("https://github.com/{repository}/releases/tag/v{version}")
+}
+
+pub(crate) fn classify(current: &Version, candidate: &Version) -> Option<ReleaseKind> {
+    if !candidate.pre.is_empty() || !candidate.build.is_empty() || candidate <= current {
+        return None;
+    }
+    Some(if candidate.major > current.major {
+        ReleaseKind::Major
+    } else if candidate.minor > current.minor {
+        ReleaseKind::Minor
+    } else {
+        ReleaseKind::Patch
+    })
+}
+
+pub(crate) fn available_release(
+    current: &Version,
+    candidate: &Version,
+    notes: Option<String>,
+    repository: &str,
+) -> Option<AvailableRelease> {
+    classify(current, candidate).map(|kind| AvailableRelease {
+        version: candidate.to_string(),
+        kind,
+        notes: notes.unwrap_or_default(),
+        url: release_page(repository, candidate),
+    })
 }
 
 #[cfg(test)]
