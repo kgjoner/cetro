@@ -1,7 +1,7 @@
 import type { Item } from '../models/item';
 
 const priorityStyle = {
-  highest: 'text-red-600',
+  highest: 'text-danger',
   high: 'text-orange-600',
   medium: 'text-yellow-600',
   low: 'text-blue-600',

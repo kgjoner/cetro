@@ -39,7 +39,7 @@ class ErrorBoundary extends Component<Props, State> {
 
       // Default fallback UI
       return (
-        <div role="alert" style={{ padding: '20px', border: '1px solid red' }}>
+        <div role="alert" className="rounded-md border border-danger p-5 text-danger">
           <h2>Something went wrong.</h2>
           <p>{this.state.error?.message}</p>
           <button onClick={this.handleReset}>Try again</button>

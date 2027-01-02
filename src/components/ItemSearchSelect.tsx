@@ -91,7 +91,16 @@ export default function ItemSearchSelect({
               setOpen(true);
               setActive((index) => Math.max(0, Math.min(matches.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
             }
-            if (event.key === 'Enter' && open && matches[active]) { event.preventDefault(); select(matches[active]); }
+            if (event.key === 'Enter' && open) {
+              event.preventDefault();
+              const exactMatch = items.find(
+                (item) =>
+                  item.title.toLocaleLowerCase() ===
+                  query.trim().toLocaleLowerCase(),
+              );
+              const match = matches[active] ?? exactMatch;
+              if (match) select(match);
+            }
           }}
         />
       )}

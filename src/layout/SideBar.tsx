@@ -68,7 +68,7 @@ export default function Sidebar() {
 
       <div className="mt-auto">
         <div className="flex items-center gap-2 border-t border-border px-2 pt-3 text-label max-[56.25rem]:justify-center">
-          <span className="grid size-7 place-items-center rounded-full bg-[#d9e6dc] text-caption text-focus">
+          <span className="grid size-7 place-items-center rounded-full bg-action-soft text-caption text-focus">
             E
           </span>
           <span className="max-[56.25rem]:hidden">{t('Personal')}</span>
