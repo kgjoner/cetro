@@ -2,6 +2,9 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+brand/
+.nyc_output/
+coverage/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/icons/*
