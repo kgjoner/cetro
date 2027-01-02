@@ -71,10 +71,8 @@ impl Repository {
     }
 
     pub(crate) fn list_items(&self, item_type: ItemType) -> Result<Vec<ItemView>, AppError> {
-        let mut statement = self.connection.prepare(
-            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color, parent_id
-             FROM items WHERE item_type = ?1 ORDER BY created_at ASC, id ASC",
-        )?;
+        let mut statement =
+            self.connection.prepare(include_str!("queries/list_items.sql"))?;
         let rows = statement.query_map([item_type.as_str()], row_to_item)?;
         let mut items = rows.collect::<Result<Vec<_>, _>>()?;
         self.hydrate_tags(&mut items)?;
@@ -89,52 +87,31 @@ impl Repository {
         limit: i64,
         offset: i64,
     ) -> Result<ItemPage, AppError> {
-        let mut conditions = vec!["status IN ('Done', 'Canceled')".to_string()];
-        let mut params: Vec<String> = Vec::new();
         if let Some(status) = status {
             if status != ItemStatus::Done && status != ItemStatus::Canceled {
                 return Err(AppError::Invalid(
                     "Archive status must be Done or Canceled.".into(),
                 ));
             }
-            conditions.push(format!("status = ?{}", params.len() + 1));
-            params.push(status.as_str().to_string());
         }
-        if let Some(item_type) = item_type {
-            conditions.push(format!("item_type = ?{}", params.len() + 1));
-            params.push(item_type.as_str().to_string());
-        }
+        let status = status.map(|value| value.as_str().to_string()).unwrap_or_default();
+        let item_type = item_type.map(|value| value.as_str().to_string()).unwrap_or_default();
         let normalized_query = query.trim().to_lowercase();
-        if !normalized_query.is_empty() {
-            conditions.push(format!(
-                "LOWER(title) LIKE '%' || LOWER(?{}) || '%' ",
-                params.len() + 1
-            ));
-            params.push(normalized_query);
-        }
-        let where_clause = conditions.join(" AND ");
-
-        let count_sql = format!("SELECT COUNT(*) FROM items WHERE {where_clause}");
-        let total =
-            self.connection
-                .query_row(&count_sql, params_from_iter(params.iter()), |row| {
-                    row.get(0)
-                })?;
-
-        let mut list_params = params.clone();
-        list_params.push(limit.max(1).to_string());
-        list_params.push(offset.max(0).to_string());
-        let list_sql = format!(
-            "SELECT id, item_type, title, status, description, start_date, due_date,
-                    target_date, created_at, updated_at, completed_at, priority, color, parent_id
-             FROM items
-             WHERE {where_clause}
-             ORDER BY updated_at DESC, id DESC
-             LIMIT ?{} OFFSET ?{}",
-            list_params.len() - 1,
-            list_params.len(),
-        );
-        let mut statement = self.connection.prepare(&list_sql)?;
+        let count_params = [&status[..], &item_type[..], &normalized_query[..]];
+        let total = self.connection.query_row(
+            include_str!("queries/archive_count.sql"),
+            count_params,
+            |row| row.get(0),
+        )?;
+        let list_params = [
+            status,
+            item_type,
+            normalized_query,
+            limit.max(1).to_string(),
+            offset.max(0).to_string(),
+        ];
+        let mut statement =
+            self.connection.prepare(include_str!("queries/archive_list.sql"))?;
         let rows = statement.query_map(params_from_iter(list_params.iter()), row_to_item)?;
         let mut items = rows.collect::<Result<Vec<_>, _>>()?;
         self.hydrate_tags(&mut items)?;
@@ -155,25 +132,14 @@ impl Repository {
         if normalized_query.is_empty() {
             return Ok(Vec::new());
         }
-
-        let mut conditions = vec!["LOWER(title) LIKE '%' || LOWER(?1) || '%'".to_string()];
-        let mut params: Vec<String> = vec![normalized_query];
-        if let Some(item_type) = item_type {
-            conditions.push(format!("item_type = ?{}", params.len() + 1));
-            params.push(item_type.as_str().to_string());
-        }
-        params.push(limit.clamp(1, 100).to_string());
-        let sql = format!(
-            "SELECT id, item_type, title, status, description, start_date, due_date,
-                    target_date, created_at, updated_at, completed_at, priority, color, parent_id
-             FROM items
-             WHERE {}
-             ORDER BY updated_at DESC, id DESC
-             LIMIT ?{}",
-            conditions.join(" AND "),
-            params.len(),
-        );
-        let mut statement = self.connection.prepare(&sql)?;
+        let item_type = item_type.map(|value| value.as_str().to_string()).unwrap_or_default();
+        let params = [
+            normalized_query,
+            item_type,
+            limit.clamp(1, 100).to_string(),
+        ];
+        let mut statement =
+            self.connection.prepare(include_str!("queries/search_items.sql"))?;
         let rows = statement.query_map(params_from_iter(params.iter()), row_to_item)?;
         let mut items = rows.collect::<Result<Vec<_>, _>>()?;
         self.hydrate_tags(&mut items)?;
@@ -203,24 +169,8 @@ impl Repository {
     }
 
     pub(crate) fn item_hierarchy(&self, id: i64) -> Result<Vec<ItemView>, AppError> {
-        let mut statement = self.connection.prepare(
-            "WITH RECURSIVE hierarchy(id, depth) AS (
-                SELECT parent_id, 1
-                FROM items
-                WHERE id = ?1 AND parent_id IS NOT NULL
-                UNION ALL
-                SELECT i.parent_id, h.depth + 1
-                FROM items i
-                JOIN hierarchy h ON i.id = h.id
-                WHERE i.parent_id IS NOT NULL
-             )
-             SELECT i.id, i.item_type, i.title, i.status, i.description,
-                    i.start_date, i.due_date, i.target_date, i.created_at,
-                    i.updated_at, i.completed_at, i.priority, i.color, i.parent_id
-             FROM hierarchy h
-             JOIN items i ON i.id = h.id
-             ORDER BY h.depth DESC, i.id ASC",
-        )?;
+        let mut statement =
+            self.connection.prepare(include_str!("queries/item_hierarchy.sql"))?;
         let rows = statement.query_map([id], row_to_item)?;
         let mut items = rows.collect::<Result<Vec<_>, _>>()?;
         self.hydrate_tags(&mut items)?;
@@ -228,13 +178,8 @@ impl Repository {
     }
 
     pub(crate) fn direct_children(&self, id: i64) -> Result<Vec<Item>, AppError> {
-        let mut statement = self.connection.prepare(
-            "SELECT id, item_type, title, status, description, start_date, due_date,
-                    target_date, created_at, updated_at, completed_at, priority, color, parent_id
-             FROM items
-             WHERE parent_id = ?1
-             ORDER BY created_at ASC, id ASC",
-        )?;
+        let mut statement =
+            self.connection.prepare(include_str!("queries/direct_children.sql"))?;
         let rows = statement.query_map([id], row_to_item)?;
         let mut items = rows.collect::<Result<Vec<_>, _>>()?;
         self.hydrate_tags(&mut items)?;
@@ -245,10 +190,8 @@ impl Repository {
         let Some(parent_id) = parent_id else {
             return Ok(None);
         };
-        let mut statement = self.connection.prepare(
-            "SELECT id, item_type, title, status, color, parent_id
-             FROM items WHERE id = ?1",
-        )?;
+        let mut statement =
+            self.connection.prepare(include_str!("queries/nearest_parent.sql"))?;
         let parent = statement
             .query_row([parent_id], |row| {
                 let item_type: String = row.get(1)?;
@@ -269,19 +212,7 @@ impl Repository {
     fn inherited_color(&self, id: i64) -> Result<Option<String>, AppError> {
         self.connection
             .query_row(
-                "WITH RECURSIVE ancestors(id, parent_id, color) AS (
-                    SELECT id, parent_id, color
-                    FROM items
-                    WHERE id = (SELECT parent_id FROM items WHERE id = ?1)
-                    UNION ALL
-                    SELECT i.id, i.parent_id, i.color
-                    FROM items i
-                    JOIN ancestors a ON i.id = a.parent_id
-                 )
-                 SELECT color
-                 FROM ancestors
-                 WHERE color IS NOT NULL
-                 LIMIT 1",
+                include_str!("queries/inherited_color.sql"),
                 [id],
                 |row| row.get(0),
             )
@@ -303,8 +234,7 @@ impl Repository {
     fn persist_new_item(&self, item: &NewItem) -> Result<Item, AppError> {
         let transaction = self.connection.unchecked_transaction()?;
         self.connection.execute(
-            "INSERT INTO items (item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color, parent_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            include_str!("queries/insert_item.sql"),
             params![
                 item.item_type.as_str(), item.title, item.status.as_str(), item.description,
                 item.start_date, item.due_date, item.target_date, item.created_at, item.updated_at,
@@ -323,9 +253,7 @@ impl Repository {
     fn persist_item_changes(&self, item: &UpdatedItem) -> Result<Item, AppError> {
         let transaction = self.connection.unchecked_transaction()?;
         let changed = self.connection.execute(
-            "UPDATE items SET item_type = ?1, title = ?2, status = ?3, description = ?4,
-                start_date = ?5, due_date = ?6, target_date = ?7, updated_at = ?8, priority = ?9, color = ?10, parent_id = ?11,
-                completed_at = ?12 WHERE id = ?13",
+            include_str!("queries/update_item.sql"),
             params![
                 item.item_type.as_str(),
                 item.title,
@@ -355,8 +283,7 @@ impl Repository {
 
     fn get_item(&self, id: i64) -> Result<Option<Item>, AppError> {
         let mut item = self.connection.query_row(
-            "SELECT id, item_type, title, status, description, start_date, due_date, target_date, created_at, updated_at, completed_at, priority, color, parent_id
-             FROM items WHERE id = ?1",
+            include_str!("queries/get_item.sql"),
             [id],
             row_to_item,
         ).optional()?;
@@ -367,16 +294,8 @@ impl Repository {
     }
 
     pub(crate) fn list_tags(&self) -> Result<Vec<Tag>, AppError> {
-        let mut statement = self.connection.prepare(
-            "SELECT t.id, t.name, t.color, t.removed_at, t.created_at, t.updated_at,
-                COALESCE(SUM(CASE WHEN i.status NOT IN ('Done', 'Canceled') THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN i.status IN ('Done', 'Canceled') THEN 1 ELSE 0 END), 0)
-             FROM tags t
-             LEFT JOIN work_item_tags wit ON wit.tag_id = t.id
-             LEFT JOIN items i ON i.id = wit.work_item_id
-             GROUP BY t.id
-             ORDER BY LOWER(TRIM(t.name)), t.id",
-        )?;
+        let mut statement =
+            self.connection.prepare(include_str!("queries/list_tags.sql"))?;
         let rows = statement.query_map([], row_to_tag)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
     }
@@ -396,7 +315,7 @@ impl Repository {
         let existing = self
             .connection
             .query_row(
-                "SELECT id, removed_at FROM tags WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1))",
+                include_str!("queries/find_tag.sql"),
                 [name],
                 |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
             )
@@ -404,8 +323,7 @@ impl Repository {
         let (id, restored) = if let Some((id, removed_at)) = existing {
             if removed_at.is_some() {
                 self.connection.execute(
-                    "UPDATE tags SET removed_at = NULL, color = CASE WHEN ?1 THEN ?2 ELSE color END,
-                        updated_at = ?3 WHERE id = ?4",
+                    include_str!("queries/restore_tag.sql"),
                     params![color_provided, color, timestamp, id],
                 )?;
                 (id, true)
@@ -414,8 +332,7 @@ impl Repository {
             }
         } else {
             self.connection.execute(
-                "INSERT INTO tags (name, color, removed_at, created_at, updated_at)
-                 VALUES (?1, ?2, NULL, ?3, ?3)",
+                include_str!("queries/insert_tag.sql"),
                 params![name, color, timestamp],
             )?;
             (self.connection.last_insert_rowid(), false)
@@ -423,8 +340,7 @@ impl Repository {
         if let Some(work_item_id) = work_item_id {
             self.ensure_item_exists(work_item_id)?;
             self.connection.execute(
-                "INSERT INTO work_item_tags (work_item_id, tag_id) VALUES (?1, ?2)
-                 ON CONFLICT(work_item_id, tag_id) DO NOTHING",
+                include_str!("queries/attach_tag.sql"),
                 [work_item_id, id],
             )?;
         }
@@ -444,7 +360,7 @@ impl Repository {
         let normalized_color = color.map(str::to_uppercase);
         let color = normalized_color.as_deref();
         let duplicate: bool = self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM tags WHERE id <> ?1 AND LOWER(TRIM(name)) = LOWER(TRIM(?2)))",
+            include_str!("queries/duplicate_tag.sql"),
             params![id, name],
             |row| row.get(0),
         )?;
@@ -454,7 +370,7 @@ impl Repository {
             ));
         }
         let changed = self.connection.execute(
-            "UPDATE tags SET name = ?1, color = ?2, updated_at = ?3 WHERE id = ?4",
+            include_str!("queries/update_tag.sql"),
             params![name, color, timestamp, id],
         )?;
         if changed == 0 {
@@ -466,7 +382,7 @@ impl Repository {
     pub(crate) fn attach_tag(&self, work_item_id: i64, tag_id: i64) -> Result<(), AppError> {
         self.ensure_item_exists(work_item_id)?;
         let active: bool = self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM tags WHERE id = ?1 AND removed_at IS NULL)",
+            include_str!("queries/active_tag.sql"),
             [tag_id],
             |row| row.get(0),
         )?;
@@ -476,8 +392,7 @@ impl Repository {
             ));
         }
         self.connection.execute(
-            "INSERT INTO work_item_tags (work_item_id, tag_id) VALUES (?1, ?2)
-             ON CONFLICT(work_item_id, tag_id) DO NOTHING",
+            include_str!("queries/attach_tag.sql"),
             [work_item_id, tag_id],
         )?;
         Ok(())
@@ -485,7 +400,7 @@ impl Repository {
 
     pub(crate) fn detach_tag(&self, work_item_id: i64, tag_id: i64) -> Result<(), AppError> {
         self.connection.execute(
-            "DELETE FROM work_item_tags WHERE work_item_id = ?1 AND tag_id = ?2",
+            include_str!("queries/detach_tag.sql"),
             [work_item_id, tag_id],
         )?;
         Ok(())
@@ -497,7 +412,7 @@ impl Repository {
         }
         let transaction = self.connection.unchecked_transaction()?;
         let changed = self.connection.execute(
-            "UPDATE tags SET removed_at = ?1, updated_at = ?1 WHERE id = ?2",
+            include_str!("queries/remove_tag.sql"),
             params![timestamp, id],
         )?;
         if changed == 0 {
@@ -505,18 +420,12 @@ impl Repository {
         }
         if scope == "active" {
             self.connection.execute(
-                "DELETE FROM work_item_tags
-                 WHERE tag_id = ?1 AND work_item_id IN (
-                    SELECT id FROM items WHERE status NOT IN ('Done', 'Canceled')
-                 )",
+                include_str!("queries/remove_tag_active_links.sql"),
                 [id],
             )?;
         } else if scope == "canceled" {
             self.connection.execute(
-                "DELETE FROM work_item_tags
-                 WHERE tag_id = ?1 AND work_item_id IN (
-                    SELECT id FROM items WHERE status = 'Canceled'
-                 )",
+                include_str!("queries/remove_tag_canceled_links.sql"),
                 [id],
             )?;
         }
@@ -526,7 +435,7 @@ impl Repository {
 
     pub(crate) fn restore_tag(&self, id: i64, timestamp: &str) -> Result<Tag, AppError> {
         let changed = self.connection.execute(
-            "UPDATE tags SET removed_at = NULL, updated_at = ?1 WHERE id = ?2",
+            include_str!("queries/restore_removed_tag.sql"),
             params![timestamp, id],
         )?;
         if changed == 0 {
@@ -538,15 +447,7 @@ impl Repository {
     pub(crate) fn has_unfinished_descendants(&self, id: i64) -> Result<bool, AppError> {
         self.connection
             .query_row(
-                "WITH RECURSIVE descendants(id, status) AS (
-                SELECT id, status FROM items WHERE parent_id = ?1
-                UNION ALL
-                SELECT i.id, i.status
-                FROM items i JOIN descendants d ON i.parent_id = d.id
-            )
-            SELECT EXISTS(
-                SELECT 1 FROM descendants WHERE status NOT IN ('Done', 'Canceled')
-            )",
+                include_str!("queries/unfinished_descendants.sql"),
                 [id],
                 |row| row.get(0),
             )
@@ -560,9 +461,7 @@ impl Repository {
         timestamp: &str,
     ) -> Result<(), AppError> {
         let changed = self.connection.execute(
-            "UPDATE items
-             SET status = ?1, updated_at = ?2, completed_at = NULL
-             WHERE id = ?3",
+            include_str!("queries/update_status.sql"),
             params![status.as_str(), timestamp, id],
         )?;
         if changed == 0 {
@@ -574,16 +473,7 @@ impl Repository {
     fn replace_item_tags(&self, work_item_id: i64, tag_ids: &[i64]) -> Result<(), AppError> {
         for tag_id in tag_ids {
             let active: bool = self.connection.query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM tags t
-                    WHERE t.id = ?1 AND (
-                        t.removed_at IS NULL
-                        OR EXISTS (
-                            SELECT 1 FROM work_item_tags wit
-                            WHERE wit.tag_id = t.id AND wit.work_item_id = ?2
-                        )
-                    )
-                )",
+                include_str!("queries/selected_tag_active.sql"),
                 params![tag_id, work_item_id],
                 |row| row.get(0),
             )?;
@@ -594,13 +484,12 @@ impl Repository {
             }
         }
         self.connection.execute(
-            "DELETE FROM work_item_tags WHERE work_item_id = ?1",
+            include_str!("queries/delete_item_tags.sql"),
             [work_item_id],
         )?;
         for tag_id in tag_ids {
             self.connection.execute(
-                "INSERT INTO work_item_tags (work_item_id, tag_id) VALUES (?1, ?2)
-                 ON CONFLICT(work_item_id, tag_id) DO NOTHING",
+                include_str!("queries/attach_tag.sql"),
                 params![work_item_id, tag_id],
             )?;
         }
@@ -608,18 +497,8 @@ impl Repository {
     }
 
     fn tags_for_item(&self, work_item_id: i64) -> Result<Vec<Tag>, AppError> {
-        let mut statement = self.connection.prepare(
-            "SELECT t.id, t.name, t.color, t.removed_at, t.created_at, t.updated_at,
-                COALESCE((SELECT COUNT(*) FROM work_item_tags wit2 JOIN items i2
-                    ON i2.id = wit2.work_item_id WHERE wit2.tag_id = t.id
-                    AND i2.status NOT IN ('Done', 'Canceled')), 0),
-                COALESCE((SELECT COUNT(*) FROM work_item_tags wit3 JOIN items i3
-                    ON i3.id = wit3.work_item_id WHERE wit3.tag_id = t.id
-                    AND i3.status IN ('Done', 'Canceled')), 0)
-             FROM tags t JOIN work_item_tags wit ON wit.tag_id = t.id
-             WHERE wit.work_item_id = ?1
-             ORDER BY LOWER(TRIM(t.name)), t.id",
-        )?;
+        let mut statement =
+            self.connection.prepare(include_str!("queries/tags_for_item.sql"))?;
         let rows = statement.query_map([work_item_id], row_to_tag)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
     }
@@ -634,19 +513,9 @@ impl Repository {
             .map(|(index, _)| format!("?{}", index + 1))
             .collect::<Vec<_>>()
             .join(", ");
-        let mut statement = self.connection.prepare(&format!(
-            "SELECT wit.work_item_id, t.id, t.name, t.color, t.removed_at,
-                    t.created_at, t.updated_at,
-                    COALESCE((SELECT COUNT(*) FROM work_item_tags wit2 JOIN items i2
-                        ON i2.id = wit2.work_item_id WHERE wit2.tag_id = t.id
-                        AND i2.status NOT IN ('Done', 'Canceled')), 0),
-                    COALESCE((SELECT COUNT(*) FROM work_item_tags wit3 JOIN items i3
-                        ON i3.id = wit3.work_item_id WHERE wit3.tag_id = t.id
-                        AND i3.status IN ('Done', 'Canceled')), 0)
-             FROM tags t JOIN work_item_tags wit ON wit.tag_id = t.id
-             WHERE wit.work_item_id IN ({placeholders})
-             ORDER BY wit.work_item_id, LOWER(TRIM(t.name)), t.id"
-        ))?;
+        let sql = include_str!("queries/tags_for_items.sql")
+            .replace("{placeholders}", &placeholders);
+        let mut statement = self.connection.prepare(&sql)?;
         let rows = statement.query_map(params_from_iter(item_ids.iter()), |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -682,12 +551,7 @@ impl Repository {
     fn get_tag(&self, id: i64) -> Result<Tag, AppError> {
         self.connection
             .query_row(
-                "SELECT t.id, t.name, t.color, t.removed_at, t.created_at, t.updated_at,
-                (SELECT COUNT(*) FROM work_item_tags wit JOIN items i ON i.id = wit.work_item_id
-                    WHERE wit.tag_id = t.id AND i.status NOT IN ('Done', 'Canceled')),
-                (SELECT COUNT(*) FROM work_item_tags wit JOIN items i ON i.id = wit.work_item_id
-                    WHERE wit.tag_id = t.id AND i.status IN ('Done', 'Canceled'))
-             FROM tags t WHERE t.id = ?1",
+                include_str!("queries/get_tag.sql"),
                 [id],
                 row_to_tag,
             )
@@ -696,7 +560,7 @@ impl Repository {
 
     fn ensure_item_exists(&self, id: i64) -> Result<(), AppError> {
         let exists: bool = self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM items WHERE id = ?1)",
+            include_str!("queries/ensure_item_exists.sql"),
             [id],
             |row| row.get(0),
         )?;
@@ -710,7 +574,7 @@ impl Repository {
     pub(crate) fn retention_period(&self) -> Result<String, AppError> {
         self.connection
             .query_row(
-                "SELECT value FROM preferences WHERE key = 'done_retention_period'",
+                include_str!("queries/retention_period.sql"),
                 [],
                 |row| row.get(0),
             )
@@ -722,8 +586,7 @@ impl Repository {
             return Err(AppError::Invalid("Unknown done retention period.".into()));
         }
         self.connection.execute(
-            "INSERT INTO preferences (key, value) VALUES ('done_retention_period', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            include_str!("queries/set_retention_period.sql"),
             [period],
         )?;
         Ok(())
