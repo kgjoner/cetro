@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('window title follows the current page', async ({ page }) => {
   await page.goto('/');
@@ -10,3 +10,5 @@ test('window title follows the current page', async ({ page }) => {
   await page.goBack();
   await expect(page).toHaveTitle('Archive · Cetro');
 });
+
+

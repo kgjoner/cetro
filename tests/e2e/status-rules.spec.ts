@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('execution promotes ancestors, fills dates, and prevents premature completion', async ({ page, request }) => {
   const suffix = String(Date.now());

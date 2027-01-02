@@ -3,6 +3,8 @@ import { invoke } from '../utils/invoke';
 import {
   EMPTY_ITEM,
   type Item,
+  type ItemDetails,
+  type ItemPage,
   type ItemInput,
   type ItemStatus,
   type ItemType,
@@ -24,6 +26,7 @@ type ItemState = {
   activeType: ItemType;
   items: Item[];
   allItems: Item[];
+  itemDetailsById: Record<number, ItemDetails>;
   itemsType: ItemType | null;
   tags: Tag[];
   tagsLoading: boolean;
@@ -35,11 +38,13 @@ type ItemState = {
   saving: boolean;
   setActiveType: (type: ItemType) => void;
   loadItems: (type: ItemType) => Promise<void>;
-  loadAllItems: () => Promise<void>;
-  loadCompletedItems: () => Promise<void>;
+  loadAllItems: (exceptType?: ItemType) => Promise<void>;
+  loadItemDetails: (id: number) => Promise<void>;
+  searchItems: (query: string, itemType?: ItemType) => Promise<Item[]>;
+  loadCompletedItems: (filters?: { query?: string; type?: string }) => Promise<void>;
   loadRetentionPeriod: () => Promise<void>;
   setRetentionPeriod: (period: string) => Promise<void>;
-  loadTags: () => Promise<void>;
+  loadTags: (force?: boolean) => Promise<void>;
   createTag: (name: string, color: string | null, workItemId?: number | null) => Promise<Tag | null>;
   toggleTag: (tag: Tag) => Promise<void>;
   updateTag: (id: number, name: string, color: string | null) => Promise<boolean>;
@@ -79,6 +84,11 @@ type SavedItem = Item & { autoChangedParents?: ParentChange[] };
 
 let loadRequest = 0;
 let panelSession = 0;
+let allItemsLoad: Promise<void> | null = null;
+let tagsLoad: Promise<void> | null = null;
+let tagsLoaded = false;
+const itemLoadRequests = new Map<ItemType, Promise<void>>();
+const itemDetailRequests = new Map<number, Promise<void>>();
 const normalizeItem = <T extends Item>(item: T): T => ({
   ...item,
   tags: item.tags ?? [],
@@ -92,6 +102,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
   activeType: 'Task',
   items: [],
   allItems: [],
+  itemDetailsById: {},
   itemsType: null,
   tags: [],
   tagsLoading: false,
@@ -111,23 +122,36 @@ export const useItemStore = create<ItemState>((set, get) => ({
         : { activeType: type, loading: true, loadError: null },
     ),
 
-  loadCompletedItems: async () => {
+  loadCompletedItems: async (filters = {}) => {
     try {
-      const results = await Promise.all(
-        ITEM_TYPES.map((itemType) =>
-          invoke<Item[]>('list_items', { itemType }),
-        ),
-      );
+      set({ loading: true, loadError: null });
+      const [done, canceled] = await Promise.all([
+        invoke<ItemPage>('list_archive_items', {
+          status: 'Done',
+          itemType: filters.type && filters.type !== 'All types'
+            ? filters.type
+            : null,
+          query: filters.query ?? '',
+          limit: 200,
+          offset: 0,
+        }),
+        invoke<ItemPage>('list_archive_items', {
+          status: 'Canceled',
+          itemType: filters.type && filters.type !== 'All types'
+            ? filters.type
+            : null,
+          query: filters.query ?? '',
+          limit: 200,
+          offset: 0,
+        }),
+      ]);
       set({
-        completedItems: results
-          .flat()
-          .map(normalizeItem)
-          .filter(
-            (item) => item.status === 'Done' || item.status === 'Canceled',
-          ),
+        completedItems: [...done.items, ...canceled.items].map(normalizeItem),
       });
     } catch (error) {
       set({ loadError: errorText(error) });
+    } finally {
+      set({ loading: false });
     }
   },
 
@@ -153,20 +177,27 @@ export const useItemStore = create<ItemState>((set, get) => ({
     }
   },
 
-  loadTags: async () => {
+  loadTags: async (force = false) => {
+    if (!force && tagsLoaded) return;
+    if (tagsLoad) return tagsLoad;
     set({ tagsLoading: true });
-    try {
-      set({ tags: await invoke<Tag[]>('list_tags') });
-    } catch (error) {
-      const message = errorText(error);
-      if (
-        !(message.includes('Unexpected') && message.includes('list_tags')) &&
-        message !== 'Unknown development command.'
-      )
-        set({ loadError: message });
-    } finally {
-      set({ tagsLoading: false });
-    }
+    tagsLoad = (async () => {
+      try {
+        set({ tags: await invoke<Tag[]>('list_tags') });
+        tagsLoaded = true;
+      } catch (error) {
+        const message = errorText(error);
+        if (
+          !(message.includes('Unexpected') && message.includes('list_tags')) &&
+          message !== 'Unknown development command.'
+        )
+          set({ loadError: message });
+      } finally {
+        set({ tagsLoading: false });
+        tagsLoad = null;
+      }
+    })();
+    return tagsLoad;
   },
 
   createTag: async (name, color, workItemId = null) => {
@@ -267,7 +298,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
               }
             : state.panel,
       }));
-      await get().loadTags();
+      await get().loadTags(true);
     } catch (error) {
       set({ loadError: errorText(error) });
     }
@@ -312,7 +343,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
     try {
       await invoke('remove_tag', { id, scope });
       await Promise.all([
-        get().loadTags(),
+        get().loadTags(true),
         get().loadAllItems(),
         get().loadItems(get().activeType),
         get().loadCompletedItems(),
@@ -327,7 +358,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
   restoreTag: async (id) => {
     try {
       await invoke('restore_tag', { id });
-      await Promise.all([get().loadTags(), get().loadAllItems()]);
+      await Promise.all([get().loadTags(true), get().loadAllItems()]);
       return true;
     } catch (error) {
       set({ loadError: errorText(error) });
@@ -336,32 +367,104 @@ export const useItemStore = create<ItemState>((set, get) => ({
   },
 
   loadItems: async (type) => {
+    const existing = itemLoadRequests.get(type);
+    if (existing) return existing;
     const request = ++loadRequest;
     set({ loading: true, loadError: null });
-    try {
-      const items = (await invoke<Item[]>('list_items', { itemType: type })).map(normalizeItem);
-      if (request === loadRequest && get().activeType === type)
-        set({ items: items.sort(byCreation), itemsType: type });
-    } catch (error) {
-      if (request === loadRequest && get().activeType === type)
+    const promise = (async () => {
+      try {
+        const items = (await invoke<Item[]>('list_items', { itemType: type })).map(normalizeItem);
+        if (request === loadRequest && get().activeType === type)
+          set((state) => ({
+            items: items.sort(byCreation),
+            itemsType: type,
+            allItems: [
+              ...state.allItems.filter((item) => item.type !== type),
+              ...items,
+            ],
+          }));
+      } catch (error) {
+        if (request === loadRequest && get().activeType === type)
+          set({ loadError: errorText(error) });
+      } finally {
+        itemLoadRequests.delete(type);
+        if (request === loadRequest && get().activeType === type)
+          set({ loading: false });
+      }
+    })();
+    itemLoadRequests.set(type, promise);
+    return promise;
+  },
+
+  loadAllItems: async (exceptType) => {
+    if (allItemsLoad) return allItemsLoad;
+    allItemsLoad = (async () => {
+      try {
+        const results = await Promise.all(
+          ITEM_TYPES.map((itemType) =>
+            itemType === exceptType
+              ? Promise.resolve(get().allItems.filter((item) => item.type === itemType))
+              : invoke<Item[]>('list_items', { itemType }).then((items) =>
+                  items.map(normalizeItem),
+                ),
+          ),
+        );
+        set((state) => {
+          const loaded = results.flat().map(normalizeItem);
+          if (!exceptType) return { allItems: loaded };
+          const activeItems = state.items.filter((item) => item.type === exceptType);
+          return {
+            allItems: [
+              ...loaded.filter((item) => item.type !== exceptType),
+              ...activeItems,
+            ],
+          };
+        });
+      } catch (error) {
         set({ loadError: errorText(error) });
-    } finally {
-      if (request === loadRequest && get().activeType === type)
-        set({ loading: false });
+      } finally {
+        allItemsLoad = null;
+      }
+    })();
+    return allItemsLoad;
+  },
+
+  searchItems: async (query, itemType) => {
+    const normalized = query.trim();
+    if (!normalized) return [];
+    try {
+      return (await invoke<Item[]>('search_items', {
+        query: normalized,
+        itemType: itemType ?? null,
+        limit: 50,
+      })).map(normalizeItem);
+    } catch (error) {
+      set({ loadError: errorText(error) });
+      return [];
     }
   },
 
-  loadAllItems: async () => {
-    try {
-      const results = await Promise.all(
-        ITEM_TYPES.map((itemType) =>
-          invoke<Item[]>('list_items', { itemType }),
-        ),
-      );
-      set({ allItems: results.flat().map(normalizeItem) });
-    } catch (error) {
-      set({ loadError: errorText(error) });
-    }
+  loadItemDetails: async (id) => {
+    const existing = itemDetailRequests.get(id);
+    if (existing) return existing;
+    const promise = (async () => {
+      try {
+        const details = await invoke<ItemDetails | null>('get_item_details', { id });
+        if (details)
+          set((state) => ({
+            itemDetailsById: {
+              ...state.itemDetailsById,
+              [id]: details,
+            },
+          }));
+      } catch (error) {
+        set({ loadError: errorText(error) });
+      } finally {
+        itemDetailRequests.delete(id);
+      }
+    })();
+    itemDetailRequests.set(id, promise);
+    return promise;
   },
 
   openCreate: (parentId = null, title = '') => {
@@ -399,7 +502,11 @@ export const useItemStore = create<ItemState>((set, get) => ({
     set((state) => ({
       panelHistory: current ? [...state.panelHistory, current] : [],
       panel: { kind: 'edit', item, input: itemToInput(item) },
+      itemDetailsById: Object.fromEntries(
+        Object.entries(state.itemDetailsById).filter(([key]) => Number(key) !== id),
+      ),
     }));
+    void get().loadItemDetails(id);
   },
 
   backPanel: () => {

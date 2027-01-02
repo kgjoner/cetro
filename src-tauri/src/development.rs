@@ -1,4 +1,7 @@
-use crate::{repository::Repository, AppError, ItemInput};
+use crate::{
+    contexts::work::{infra::repository::Repository, application::use_cases as work_use_cases},
+    AppError, ItemInput,
+};
 use std::{
     fs,
     path::PathBuf,
@@ -35,7 +38,8 @@ pub(crate) fn seed(repository: &Repository) -> Result<(), AppError> {
         let timestamp = value["createdAt"]
             .as_str()
             .ok_or_else(|| AppError::Initialization("Missing seed timestamp.".into()))?;
-        repository.create_item(&input, &input.title, timestamp)?;
+        work_use_cases::create_item(repository, &input, timestamp)
+            .map_err(|error| AppError::Initialization(error.to_string()))?;
     }
     Ok(())
 }

@@ -34,7 +34,7 @@ Build the desktop bundle with `pnpm tauri build`. To build only the frontend ass
 
 ## Tests
 
-Run the Rust item validation and SQLite repository tests with `cd src-tauri && cargo test --no-default-features --lib`. Install the Playwright browser once with `pnpm exec playwright install chromium`, then run the board interaction tests with `pnpm test:e2e`.
+Run the Rust item validation and SQLite repository tests with `cd src-tauri && cargo test --locked --no-default-features --lib`. Install the Playwright browser once with `pnpm exec playwright install chromium`, then run the board interaction tests with `pnpm test:e2e`. `pnpm test:e2e:coverage` runs unit coverage, requires 80% statements/branches/functions/lines for the focused TypeScript utilities, requires all 66 Playwright tests to pass, and reports React source coverage without failing on browser-only native surfaces.
 
 ## Desktop distribution
 

@@ -10,8 +10,6 @@ export default function CompletedItemsList({
   title: 'Done' | 'Canceled';
   items: Item[];
   openItem: (id: number) => void;
-  itemsById: ReadonlyMap<number, Item>;
-  childrenByParent: ReadonlyMap<number, Item[]>;
 }) {
   const { t } = useI18n();
   const headingId = `${title.toLowerCase()}-items-heading`;

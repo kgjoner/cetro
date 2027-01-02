@@ -63,7 +63,7 @@ export default function WindowBar({ title }: { title: string }) {
 
   return (
     <header
-      className="flex h-9 shrink-0 select-none items-center justify-end border-b border-[#d4d0cd] bg-[#e9e5e2]"
+      className="flex h-9 shrink-0 select-none items-center justify-end border-b border-border bg-surface-low"
       onMouseDown={(event) => {
         if (
           event.button === 0 &&
@@ -76,12 +76,12 @@ export default function WindowBar({ title }: { title: string }) {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <span className="flex-1 pl-3 text-center text-label text-[#333a38]">{title}</span>
+      <span className="flex-1 pl-3 text-center text-label text-font">{title}</span>
 
       <div className="flex h-full">
         <button
           type="button"
-          className="grid h-full w-12 place-items-center bg-transparent text-[#3c4441] hover:bg-[#d8d4d1] [&_svg]:size-4"
+          className="grid h-full w-12 place-items-center bg-transparent text-muted hover:bg-surface [&_svg]:size-4"
           aria-label={t('Minimize window')}
           title={t('Minimize')}
           onClick={() => void getCurrentWindow().minimize()}
@@ -90,7 +90,7 @@ export default function WindowBar({ title }: { title: string }) {
         </button>
         <button
           type="button"
-          className="grid h-full w-12 place-items-center bg-transparent text-[#3c4441] hover:bg-[#d8d4d1] [&_svg]:size-4"
+          className="grid h-full w-12 place-items-center bg-transparent text-muted hover:bg-surface [&_svg]:size-4"
           aria-label={t(isMaximized ? 'Restore window' : 'Maximize window')}
           title={t(isMaximized ? 'Restore' : 'Maximize')}
           onClick={() => void getCurrentWindow().toggleMaximize()}
@@ -99,7 +99,7 @@ export default function WindowBar({ title }: { title: string }) {
         </button>
         <button
           type="button"
-          className="grid h-full w-12 place-items-center bg-transparent text-[#3c4441] hover:bg-[#c42b1c] hover:text-white [&_svg]:size-4"
+          className="grid h-full w-12 place-items-center bg-transparent text-muted hover:bg-danger hover:text-surface-sunken [&_svg]:size-4"
           aria-label={t('Close window')}
           title={t('Close')}
           onClick={() => void getCurrentWindow().close()}

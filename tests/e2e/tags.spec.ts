@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('creates, soft-removes, and auto-restores a tag inline', async ({ page }) => {
   await page.addInitScript(() => {

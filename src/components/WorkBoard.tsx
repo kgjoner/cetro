@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import {
   byPriority,
-  effectiveColor,
   hasAncestor,
   hasInactiveParent,
   indexChildren,
@@ -78,8 +77,8 @@ export default function WorkBoard() {
   }, [activeType, loadItems]);
 
   useEffect(() => {
-    void loadAllItems();
-  }, [loadAllItems]);
+    void loadAllItems(activeType);
+  }, [activeType, loadAllItems]);
 
   const itemsById = useMemo(
     () => new Map(allItems.map((item) => [item.id, item])),
@@ -150,10 +149,7 @@ export default function WorkBoard() {
             }}
           >
             {itemsByStatus[status].map((item) => {
-              const parent =
-                item.parentId === null
-                  ? undefined
-                  : itemsById.get(item.parentId);
+              const parent = item.nearestParent ?? undefined;
               return (
                 <ItemCard
                   key={item.id}
@@ -163,7 +159,7 @@ export default function WorkBoard() {
                   openItem={openItem}
                   parent={parent}
                   childrenItems={childrenByParent.get(item.id)}
-                  color={effectiveColor(item, itemsById)}
+                  color={item.color ?? item.inheritedColor ?? null}
                   lean={lean}
                 />
               );

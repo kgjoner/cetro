@@ -151,7 +151,9 @@ export default function TagPicker({ mode = 'item' }: Props) {
           onClick={() => setAddOpen(true)}
           className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-dashed border-border px-3 text-caption text-muted hover:border-focus hover:text-focus"
         >
-          <PlusIcon />
+          <span className="size-4">
+            <PlusIcon />
+          </span>
           {t('Add tag')}
         </button>
       )}

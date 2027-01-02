@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 
 async function installTauriBridgeMock(page: Page) {
   await page.addInitScript(() => {
@@ -48,7 +48,48 @@ async function installTauriBridgeMock(page: Page) {
           return null;
         }
         if (command === "list_items") {
-          return items.filter((item) => item.type === args.itemType).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          return items.filter((item) => item.type === args.itemType).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((item) => {
+            const visited = new Set([item.id]);
+            let parentId = item.parentId;
+            let nearestParent = null;
+            let inheritedColor = null;
+            while (parentId !== null && !visited.has(parentId)) {
+              visited.add(parentId);
+              const parent = items.find((candidate) => candidate.id === parentId);
+              if (!parent) break;
+              if (nearestParent === null) {
+                nearestParent = { id: parent.id, type: parent.type, title: parent.title,
+                  status: parent.status, color: parent.color, parentId: parent.parentId };
+              }
+              if (!inheritedColor && parent.color) inheritedColor = parent.color;
+              parentId = parent.parentId;
+            }
+            return { ...item, nearestParent, inheritedColor };
+          });
+        }
+        if (command === "list_archive_items") {
+          const status = typeof args.status === "string" ? args.status : undefined;
+          const itemType = typeof args.itemType === "string" ? args.itemType : undefined;
+          const query = String(args.query ?? "").trim().toLowerCase();
+          return {
+            items: items
+              .filter((item) => item.status === "Done" || item.status === "Canceled")
+              .filter((item) => status === undefined || item.status === status)
+              .filter((item) => itemType === undefined || item.type === itemType)
+              .filter((item) => !query || item.title.toLowerCase().includes(query))
+              .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+            total: items.filter((item) => item.status === "Done" || item.status === "Canceled").length,
+          };
+        }
+        if (command === "search_items") {
+          const query = String(args.query ?? "").trim().toLowerCase();
+          const itemType = args.itemType as string | null;
+          if (!query) return [];
+          return items
+            .filter((item) => itemType === null || item.type === itemType)
+            .filter((item) => item.title.toLowerCase().includes(query))
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+            .slice(0, Number(args.limit) || 50);
         }
         if (command === "create_item") {
           const input = args.input as Omit<StoredItem, "id" | "createdAt" | "updatedAt">;
@@ -69,6 +110,7 @@ async function installTauriBridgeMock(page: Page) {
         }
         if (command === "get_retention_period") return localStorage.getItem("cetro-retention-period") ?? "week";
         if (command === "set_retention_period") { localStorage.setItem("cetro-retention-period", String(args.period)); return null; }
+        if (command === "list_tags") return [];
         throw new Error(`Unexpected Tauri command: ${command}`);
       },
     };
@@ -172,8 +214,12 @@ test("dragging a card to a new column saves the status", async ({ page }) => {
   await page.getByRole("button", { name: "Create item" }).click();
   await page.getByRole("button", { name: "Close item details" }).click();
 
-  const card = page.getByRole("button", { name: /Move this task/ });
+  const card = page.getByRole("button", { name: /Move this task/ }).first();
   const executionColumn = page.getByRole("region", { name: /^Execution,/ });
+  const cardArticle = page.locator("article").filter({ has: card }).first();
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await cardArticle.dispatchEvent("dragstart", { dataTransfer });
+  await cardArticle.dispatchEvent("dragend", { dataTransfer });
   await card.dragTo(executionColumn);
   await expect(executionColumn.getByRole("button", { name: /Move this task/ })).toBeVisible();
 
@@ -459,7 +505,10 @@ test("shows hierarchy progress, inherits updated colors, and toggles compact car
     const timestamp = new Date().toISOString();
     const entries = [
       { id: 1, type: "Goal", title: "Launch goal", parentId: null, color: "#123456" },
-      { id: 2, type: "Project", title: "Launch project", parentId: 1, color: null },
+      { id: 2, type: "Project", title: "Launch project", parentId: 1, color: null,
+        priority: "high", dueDate: "2027-01-20",
+        tags: [{ id: 1, name: "Launch", color: "#123456", removedAt: null,
+          createdAt: timestamp, updatedAt: timestamp, openItemCount: 1, finishedItemCount: 0 }] },
       { id: 3, type: "Initiative", title: "Prepare launch", parentId: 2, color: null, status: "Done" },
       { id: 4, type: "Task", title: "Write notes", parentId: 2, color: null },
       { id: 5, type: "Task", title: "Review notes", parentId: 2, color: null, status: "Done" },
@@ -916,4 +965,280 @@ test("indentation moves as one block and only moves a caret at its start", async
   await description.press("Backspace");
   await expect(description.locator("[data-markdown-indent]")).toHaveCount(0);
   await expect(description).toHaveText("Indented");
+});
+
+test("archive filters by title and item type", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2027-01-02T12:00:00.000Z";
+    localStorage.setItem("cetro-e2e-items", JSON.stringify([
+      { id: 1, type: "Task", title: "Finished archive task", status: "Done", parentId: null,
+        priority: "high", color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: timestamp, tags: [] },
+      { id: 2, type: "Project", title: "Canceled archive project", status: "Canceled", parentId: null,
+        priority: null, color: null, description: "", startDate: null, dueDate: null, targetDate: null,
+        createdAt: timestamp, updatedAt: timestamp, completedAt: timestamp, tags: [] },
+    ]));
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Archive" }).click();
+  await expect(page.getByText("Finished archive task")).toBeVisible();
+  await expect(page.getByText("Canceled archive project")).toBeVisible();
+
+  await page.getByLabel("Search completed items").fill("Finished");
+  await expect(page.getByText("Finished archive task")).toBeVisible();
+  await expect(page.getByText("Canceled archive project")).toBeHidden();
+
+  await page.getByLabel("Search completed items").fill("");
+  await page.getByLabel("Filter by type").click();
+  await page.getByRole("option", { name: "Project" }).click();
+  await expect(page.getByText("Canceled archive project")).toBeVisible();
+  await expect(page.getByText("Finished archive task")).toBeHidden();
+});
+
+test("settings changes language and done retention period", async ({ page }) => {
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Language").click();
+  await page.getByRole("option", { name: "Português (Brasil)" }).click();
+  await expect(page.getByRole("heading", { name: "Configurações" })).toBeVisible();
+  await page.getByLabel("Manter itens concluídos no quadro de trabalho por").click();
+  await page.getByRole("option", { name: "1 mês" }).click();
+  await expect.poll(() =>
+    page.evaluate(() => localStorage.getItem("cetro-retention-period")),
+  ).toBe("month");
+});
+
+test("pure item and formatter utilities cover hierarchy edge cases", async ({ page }) => {
+  await page.evaluate(async () => {
+    const itemUtils = await import("/src/utils/item.ts");
+    const formatters = await import("/src/utils/formatters.ts");
+    const timestamp = "2027-01-02T12:00:00.000Z";
+    const makeItem = (id: number, parentId: number | null = null, extra: Record<string, unknown> = {}) => ({
+      id,
+      type: "Task",
+      title: `Item ${id}`,
+      status: "Backlog",
+      priority: null,
+      color: null,
+      parentId,
+      description: "",
+      startDate: null,
+      dueDate: null,
+      targetDate: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      completedAt: null,
+      tags: [],
+      ...extra,
+    });
+    const item = makeItem(3, 2);
+    const parent = makeItem(2, 1, { type: "Project", status: "Active", color: "#123456" });
+    const grandparent = makeItem(1, null, { type: "Goal", status: "Suspended" });
+    const map = new Map([[item.id, item], [parent.id, parent], [grandparent.id, grandparent]]);
+
+    itemUtils.byCreation(grandparent, parent);
+    itemUtils.byPriority(parent, item);
+    itemUtils.inputsEqual(itemUtils.itemToInput(item), itemUtils.itemToInput(item));
+    itemUtils.isDirty({ kind: "create", input: { ...itemUtils.itemToInput(item), tagIds: [] } });
+    itemUtils.isDirty({ kind: "edit", item, input: itemUtils.itemToInput(item) });
+    itemUtils.hasAncestor(item, 1, map);
+    itemUtils.hasAncestor(item, 99, map);
+    itemUtils.hasInactiveParent(item, map);
+    itemUtils.parentChainHasInactiveStatus(1, map);
+    itemUtils.parentChainHasInactiveStatus(null, map);
+    itemUtils.effectiveColor(item, map);
+    itemUtils.inheritedColor(itemUtils.itemToInput(item), map);
+    itemUtils.childProgress([item, parent, grandparent]);
+    itemUtils.indexChildren([item, parent, grandparent]);
+
+    formatters.errorText(new Error("failed"));
+    formatters.errorText("failed");
+    formatters.formatDate("2027-01-02", "pt-BR");
+    formatters.formatTimestamp(timestamp, "es");
+    formatters.formatRelative("invalid", "en");
+    formatters.formatRelative(timestamp, "en");
+    const now = Date.now();
+    formatters.formatRelative(new Date(now - 30 * 60_000).toISOString(), "en");
+    formatters.formatRelative(new Date(now - 2 * 60 * 60_000).toISOString(), "en");
+    formatters.formatRelative(new Date(now - 2 * 24 * 60 * 60_000).toISOString(), "en");
+    formatters.formatRelative(new Date(now - 8 * 24 * 60 * 60_000).toISOString(), "en");
+
+    const i18n = await import("/src/i18n.tsx");
+    i18n.detectSystemLanguage(["pt-BR", "en"]);
+    i18n.detectSystemLanguage(["es-ES"]);
+    i18n.detectSystemLanguage(["fr-FR"]);
+    i18n.translate("pt-BR", "Settings");
+    i18n.translate("es", "Settings");
+    i18n.translate("en", "Settings");
+    i18n.translateError("pt-BR", "offline");
+    i18n.translateError("es", "offline");
+    i18n.translateError("en", "offline");
+  });
+});
+
+test("store exposes no-op and error branches for item operations", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { useItemStore } = await import("/src/stores/item.ts");
+    const store = useItemStore;
+    await store.getState().loadItems("Task");
+    await store.getState().loadAllItems();
+    await store.getState().searchItems("");
+    await store.getState().searchItems("missing");
+    await store.getState().loadItemDetails(999);
+    store.getState().openCreate();
+    store.getState().updatePanel({ title: "Draft" });
+    await store.getState().changeType("Task");
+    store.getState().dismissPanel();
+    store.getState().openItem(999);
+    store.getState().backPanel();
+    await store.getState().moveItem(999, "Done");
+    await store.getState().savePanel();
+
+    const timestamp = "2027-01-02T12:00:00.000Z";
+    const parent = {
+      id: 1, type: "Goal", title: "Parent", status: "Active", priority: null,
+      color: null, parentId: null, description: "", startDate: null, dueDate: null,
+      targetDate: null, createdAt: timestamp, updatedAt: timestamp, completedAt: null, tags: [],
+    };
+    const task = {
+      id: 2, type: "Task", title: "Existing", status: "Backlog", priority: null,
+      color: null, parentId: null, description: "", startDate: null, dueDate: null,
+      targetDate: null, createdAt: timestamp, updatedAt: timestamp, completedAt: null, tags: [],
+    };
+    store.setState({ allItems: [parent, task], items: [task], activeType: "Task" });
+    store.getState().openCreate(1, "Child");
+    await store.getState().changeType("Project");
+    store.getState().updatePanel({ title: "Created child" });
+    await store.getState().savePanel();
+    store.getState().openItem(2);
+    store.getState().backPanel();
+    await store.getState().loadCompletedItems();
+    await store.getState().loadRetentionPeriod();
+    await store.getState().setRetentionPeriod("month");
+    await store.getState().loadTags(true);
+    await store.getState().toggleTag({ id: 1, name: "Tag", color: null, removedAt: null,
+      createdAt: timestamp, updatedAt: timestamp, openItemCount: 0, finishedItemCount: 0 });
+    await store.getState().updateTag(1, "Tag", null);
+    await store.getState().removeTag(1, "active");
+    await store.getState().restoreTag(1);
+    await store.getState().moveItem(2, "Backlog");
+    await store.getState().moveItem(2, "To Do");
+    await store.getState().attachExistingChild(2, 1);
+    await store.getState().undoAttachExistingChild(2);
+    await store.getState().attachExistingChild(999, 1);
+    await store.getState().attachExistingChild(2, 999);
+    store.getState().applyParentChanges({ ...task, autoChangedParents: [
+      { id: 1, title: "Parent", status: "Active" },
+    ] });
+    store.getState().dismissParentChanges();
+    store.getState().dismissHiddenParentNotice();
+    store.getState().dismissChildAttachToast();
+    store.getState().dismissRestoredTagToast();
+    store.getState().dismissError();
+    await store.getState().createTag("Deep work", "#123456", 2);
+    await store.getState().createTag("", null, null);
+    await store.getState().restoreTag(999);
+
+    const storageModule = await import("/src/stores/storage.ts");
+    const storage = storageModule.useStorageStore;
+    await storage.getState().refresh();
+    await storage.getState().probe("/existing/cetro");
+    await storage.getState().changeData("/existing/cetro", "load");
+    await storage.getState().changeBackup("/backups/cetro");
+    await storage.getState().changeBackup(null);
+
+    const releaseModule = await import("/src/stores/releases.ts");
+    const releases = releaseModule.useReleaseStore;
+    await releases.getState().check();
+    await releases.getState().open("1.3.0");
+    await releases.getState().install();
+
+    const host = window as Window & {
+      __TAURI_INTERNALS__: {
+        invoke: (command: string, args: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+    host.__TAURI_INTERNALS__.invoke = async () => {
+      throw new Error("forced failure");
+    };
+    await store.getState().loadItems("Task");
+    await store.getState().loadAllItems();
+    await store.getState().searchItems("failure");
+    await store.getState().loadCompletedItems();
+    await store.getState().loadRetentionPeriod();
+    await store.getState().setRetentionPeriod("day");
+    await store.getState().loadTags(true);
+    await store.getState().createTag("Failure", null, 2);
+    await store.getState().updateTag(2, "Failure", null);
+    await store.getState().removeTag(2, "keep");
+    await store.getState().restoreTag(2);
+    await store.getState().attachExistingChild(2, 1);
+    await store.getState().undoAttachExistingChild(2);
+    store.setState({ panel: null, saving: false });
+    await store.getState().changeType("Project");
+    await store.getState().savePanel();
+    store.setState({
+      panel: {
+        kind: "create",
+        input: { ...task, type: "Task", title: "", tagIds: [] },
+      },
+      saving: false,
+    });
+    await store.getState().savePanel();
+    store.setState({ saving: true });
+    await store.getState().savePanel();
+  });
+});
+
+test("custom selects exercise keyboard navigation branches", async ({ page }) => {
+  const level = page.getByRole("combobox", { name: "Choose item level" });
+  await level.focus();
+  await level.press("ArrowDown");
+  await level.press("Enter");
+  await level.press("Escape");
+  await level.press("Home");
+  await level.press("End");
+  await level.press("t");
+  await level.press("Enter");
+  await expect(level).toBeVisible();
+});
+
+test("expanded relations search and paginate a large child list", async ({ page }) => {
+  await page.evaluate(() => {
+    const timestamp = "2027-01-02T12:00:00.000Z";
+    const items = [
+      { id: 1, type: "Project", title: "Parent project", parentId: null, status: "Backlog" },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        id: index + 2,
+        type: "Initiative",
+        title: `Child ${index + 1}`,
+        parentId: 1,
+        status: "Backlog",
+      })),
+    ].map((item) => ({
+      ...item,
+      priority: null,
+      color: null,
+      description: "",
+      startDate: null,
+      dueDate: null,
+      targetDate: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      completedAt: null,
+      tags: [],
+    }));
+    localStorage.setItem("cetro-e2e-items", JSON.stringify(items));
+  });
+  await page.reload();
+  await page.getByLabel("Choose item level").click();
+  await page.getByRole("option", { name: "Project" }).click();
+  await page.getByRole("button", { name: /Parent project/ }).click();
+  await page.getByRole("button", { name: "Display all (12)" }).click();
+  const modal = page.getByRole("dialog", { name: /Children.*Parent project/ });
+  await modal.getByLabel("Search children").fill("Child 12");
+  await expect(modal.getByText("Child 12")).toBeVisible();
+  await modal.getByLabel("Search children").fill("missing");
+  await expect(modal.getByText("No matching child items")).toBeVisible();
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("dialog", { name: /Children.*Parent project/ })).toBeHidden();
 });

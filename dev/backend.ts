@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { loadEnv, type Plugin } from 'vite';
-import { ITEM_TYPES, type Item, type ItemInput } from '../src/models/item';
+import { ITEM_TYPES, type Item, type ItemInput } from '../src/models/item.ts';
 import { seedItems } from './seed.ts';
 import packageInfo from '../package.json' with { type: 'json' };
 
@@ -63,6 +63,52 @@ export function developmentBackend(): Plugin {
       ).length,
     }));
   }
+  function nearestParent(item: Item) {
+    if (item.parentId === null) return null;
+    const parent = items.find(candidate => candidate.id === item.parentId);
+    if (!parent) return null;
+    return {
+      id: parent.id,
+      type: parent.type,
+      title: parent.title,
+      status: parent.status,
+      color: parent.color,
+      parentId: parent.parentId,
+    };
+  }
+  function inheritedColor(item: Item) {
+    const visited = new Set([item.id]);
+    let parentId = item.parentId;
+    while (parentId !== null && !visited.has(parentId)) {
+      visited.add(parentId);
+      const parent = items.find(candidate => candidate.id === parentId);
+      if (!parent) return null;
+      if (parent.color) return parent.color;
+      parentId = parent.parentId;
+    }
+    return null;
+  }
+  function decorateBoardContext(item: Item) {
+    return {
+      ...item,
+      nearestParent: nearestParent(item),
+      inheritedColor: inheritedColor(item),
+    };
+  }
+  function hierarchy(itemId: number) {
+    const ancestors: Item[] = [];
+    const visited = new Set([itemId]);
+    let item = items.find(candidate => candidate.id === itemId);
+    let parentId = item?.parentId ?? null;
+    while (parentId !== null && !visited.has(parentId)) {
+      visited.add(parentId);
+      const parent = items.find(candidate => candidate.id === parentId);
+      if (!parent) break;
+      ancestors.push(parent);
+      parentId = parent.parentId;
+    }
+    return ancestors.reverse();
+  }
   async function invoke(command: string, args: Record<string, unknown>): Promise<unknown> {
     const completed = (input: ItemInput) => input.status === 'Done' || input.status === 'Canceled';
     switch (command) {
@@ -86,7 +132,56 @@ export function developmentBackend(): Plugin {
               url: `https://github.com/${repository}/releases/tag/v${version}` }
           : null };
       }
-      case 'list_items': return items.filter(item => item.type === args.itemType);
+      case 'list_items': return items
+        .filter(item => item.type === args.itemType)
+        .map(decorateBoardContext);
+      case 'get_item_details': {
+        const item = items.find(candidate => candidate.id === Number(args.id));
+        if (!item) return null;
+        return {
+          item: decorateBoardContext(item),
+          nearestParent: nearestParent(item),
+          inheritedColor: inheritedColor(item),
+          hierarchy: hierarchy(item.id).map(decorateBoardContext),
+          children: items
+            .filter(candidate => candidate.parentId === item.id)
+            .map(decorateBoardContext),
+        };
+      }
+      case 'get_item_hierarchy': {
+        const item = items.find(candidate => candidate.id === Number(args.id));
+        return item ? hierarchy(item.id).map(decorateBoardContext) : [];
+      }
+      case 'list_archive_items': {
+        const status = args.status as Item['status'] | undefined;
+        const itemType = args.itemType as Item['type'] | undefined;
+        const normalizedQuery = String(args.query ?? '').trim().toLowerCase();
+        const limit = Math.max(1, Number(args.limit) || 100);
+        const offset = Math.max(0, Number(args.offset) || 0);
+        const filtered = items
+          .filter(item => item.status === 'Done' || item.status === 'Canceled')
+          .filter(item => status === undefined || item.status === status)
+          .filter(item => itemType === undefined || item.type === itemType)
+          .filter(item => !normalizedQuery || item.title.toLowerCase().includes(normalizedQuery))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+          .map(decorateBoardContext);
+        return {
+          items: filtered.slice(offset, offset + limit),
+          total: filtered.length,
+        };
+      }
+      case 'search_items': {
+        const normalizedQuery = String(args.query ?? '').trim().toLowerCase();
+        const itemType = args.itemType as Item['type'] | undefined;
+        const limit = Math.max(1, Math.min(100, Number(args.limit) || 20));
+        if (!normalizedQuery) return [];
+        return items
+          .filter(item => itemType === undefined || item.type === itemType)
+          .filter(item => item.title.toLowerCase().includes(normalizedQuery))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+          .slice(0, limit)
+          .map(decorateBoardContext);
+      }
       case 'create_item': {
         const input = prepare(args.input as ItemInput);
         const now = new Date().toISOString();
